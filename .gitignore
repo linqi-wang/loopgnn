@@ -30,3 +30,54 @@ share/python-wheels/
 .installed.cfg
 *.egg
 MANIFEST
+ 
+# ------------------------------
+# Local datasets, caches, outputs
+# ------------------------------
+# Experiment tracking and caches
+wandb/
+.cache/
+
+# Common output folders
+**/output-video/
+**/outputs/
+**/logs/
+**/tmp/
+temp_plot.png
+
+# Large/binary artifacts (global)
+*.npy
+*.npz
+*.mat
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.bz2
+*.7z
+*.bag
+*.mp4
+*.avi
+*.mov
+*.mkv
+
+# Data folders (keep code files)
+# database contains mixed code and datasets; ignore data but keep top-level scripts
+database/**
+!database/*.py
+!database/*.md
+!database/*.txt
+
+# Typical dataset splits under data/
+data/**/train/
+data/**/test/
+data/**/val/
+data/**/validation/
+data/**/images/
+data/**/frames/
+data/**/video/
+data/**/output/
+data/**/*.npy
+data/**/*.npz
+data/**/*.zip
+data/**/*.bag

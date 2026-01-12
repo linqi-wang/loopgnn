@@ -1,20 +1,22 @@
 import os
 
 import cv2
-import matplotlib
+# import matplotlib
 
-matplotlib.rcParams.update({
-    "pgf.texsystem": "pdflatex",
-    "font.family": "serif",
-    "font.size": 10,
-    "text.usetex": True,
-    "pgf.rcfonts": False,
-})
+# matplotlib.rcParams.update({
+#     "pgf.texsystem": "pdflatex",
+#     "font.family": "serif",
+#     "font.size": 10,
+#     "text.usetex": True,
+#     "pgf.rcfonts": False,
+# })
 import matplotlib.pyplot as plt
 import numpy as np
 
 
-def generate_video(data_folder,  output_video):
+#def generate_video(data_folder,  output_video):
+def generate_video(data_folder,  output_video, max_frames=None):
+
     """
     Generates a side-by-side video showing camera frames (left) and a bird's-eye view plot (right).
 
@@ -101,7 +103,7 @@ def generate_video(data_folder,  output_video):
     # print(f"Video saved as {output_video}")
 
 # Example Usage
-data_folder = "/path/to/keyframes/figure_8_morning_2023-09-12-10-37-17/"
-output_video = "/path/to/output-video/"
+data_folder = "/home/wxm/Loopgnn/data/td2/test/figure_8_morning_slow_2023-09-12-11-06-32/"
+output_video = "/home/wxm/Loopgnn/data/td2/test/output-video/"
 
 generate_video(data_folder, output_video)

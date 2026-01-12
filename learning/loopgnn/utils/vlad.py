@@ -1,5 +1,11 @@
 """ 
 Adapted from AnyLoc (https://github.com/AnyLoc/AnyLoc/blob/a9fda68c55083f765b019df148a1b67614f90ee2/utilities.py#L624), 2025.
+
+本模块实现传统 VLAD（Vector of Locally Aggregated Descriptors）聚合流程，
+提供从局部描述子构建全局向量、缓存聚类中心、支持软/硬分配等功能。
+相比 `models/netvlad.py` 的差异：
+- 这里是非神经网络版，实现离线聚类 + VLAD 编码；
+- 支持预计算缓存与多种距离度量，便于在工具脚本中复用。
 """
 import os
 import random
@@ -57,6 +63,14 @@ class VLAD:
                 dist_mode: str="cosine", vlad_mode: str="hard", 
                 soft_temp: float=1.0, 
                 cache_dir: Union[str,None]=None) -> None:
+        # num_clusters：聚类中心（视觉词汇）数量，决定 VLAD 向量长度。
+        # desc_dim：单个局部描述子的维度。如果不传，会在 fit 阶段自动推断。
+        # intra_norm：是否对每个聚类分量执行 “intra-normalization”，降低主导聚类影响。
+        # norm_descs：构建词汇时是否将输入描述子 L2 归一化。
+        # dist_mode：KMeans 的距离度量方式，可选 'cosine' 或 'euclidean'。
+        # vlad_mode：VLAD 聚合时的分配策略，'hard' 表示硬分配，'soft' 表示 softmax 权重。
+        # soft_temp：softmax 温度，数值越小越接近硬分配。
+        # cache_dir：缓存目录，用于保存聚类中心和中间特征，避免重复训练。
         self.num_clusters = num_clusters
         self.desc_dim = desc_dim
         self.intra_norm = intra_norm
@@ -71,6 +85,7 @@ class VLAD:
         # Set the caching
         self.cache_dir = cache_dir
         if self.cache_dir is not None:
+            # 将用户传入的路径展开为绝对路径，并在必要时创建目录。
             self.cache_dir = os.path.abspath(os.path.expanduser(
                     self.cache_dir))
             if not os.path.exists(self.cache_dir):
@@ -95,6 +110,7 @@ class VLAD:
                 - exists but doesn't contain the cluster centers
                 - no caching is set in constructor
         """
+        # 该函数主要用于快速判断是否可以跳过重新聚类，直接加载历史 c_centers。
         if self.cache_dir is None:
             return False
         if not os.path.exists(self.cache_dir):
@@ -122,6 +138,8 @@ class VLAD:
             
             This function is mainly for use outside the VLAD class.
         """
+        # cache_id 对应一次 VLAD 运行的标识，例如某个数据集子集的特征。
+        # 如果全部缓存文件存在，就可以直接加载 residuals / labels，节省大量时间。
         if not self.can_use_cache_vlad():
             return False
         if cache_ids is None:
@@ -129,16 +147,19 @@ class VLAD:
         if isinstance(cache_ids, str):
             cache_ids = [cache_ids]
         for cache_id in cache_ids:
+            # `_r.pt`：存储残差向量，VLAD 核心数据。
             if not os.path.exists(
                     f"{self.cache_dir}/{cache_id}_r.pt"):
                 return False
             if self.vlad_mode == "hard" and not os.path.exists(
                     f"{self.cache_dir}/{cache_id}_l.pt") and not \
                         only_residuals:
+                # 硬分配模式下需要标签文件（每个描述子所属的聚类）。
                 return False
             if self.vlad_mode == "soft" and not os.path.exists(
                     f"{self.cache_dir}/{cache_id}_s.pt") and not \
                         only_residuals:
+                # 软分配模式下需要 soft assignment 权重。
                 return False
         return True
     
@@ -160,6 +181,7 @@ class VLAD:
                             caching should be valid (else ValueError).
         """
         # Clustering to create vocabulary
+        # fast_pytorch_kmeans 提供 GPU 加速的 KMeans 实现。
         self.kmeans = fpk.KMeans(self.num_clusters, mode=self.mode)
         # Check if cache exists
         if self.can_use_cache_vlad():
@@ -175,17 +197,20 @@ class VLAD:
             if train_descs is None:
                 raise ValueError("No training descriptors given")
             if type(train_descs) == np.ndarray:
+                # 若输入为 numpy，先转换为 float32 torch.Tensor，便于 KMeans 使用。
                 train_descs = torch.from_numpy(train_descs).\
                     to(torch.float32)
             if self.desc_dim is None:
                 self.desc_dim = train_descs.shape[1]
             if self.norm_descs:
+                # 根据配置对描述子做 L2 归一化，保证聚类时仅关注方向信息。
                 train_descs = F.normalize(train_descs)
             self.kmeans.fit(train_descs)
             self.c_centers = self.kmeans.centroids
             print("Cluster centers generated")
             if self.cache_dir is not None:
                 print("Caching cluster centers")
+                # 以 torch.save 形式持久化，下次初始化时可直接加载。
                 torch.save(self.c_centers, 
                         f"{self.cache_dir}/c_centers.pt")
     
@@ -210,9 +235,11 @@ class VLAD:
                             Shape: [num_imgs, num_clusters*desc_dim]
         """
         # Generate vocabulary
+        # 首先将所有图像的描述子展平到同一列表，再调用 fit 构建聚类中心。
         all_descs = ein.rearrange(train_descs, "n k d -> (n k) d")
         self.fit(all_descs)
         # For each image, stack VLAD
+        # 对每张图像单独执行 generate，并堆叠为 [num_imgs, num_clusters*desc_dim]。
         return torch.stack([self.generate(tr) for tr in train_descs])
     
     def generate(self, query_descs: Union[np.ndarray, torch.Tensor],
@@ -236,6 +263,7 @@ class VLAD:
         """
         residuals = self.generate_res_vec(query_descs, cache_id)
         # Un-normalized VLAD vector: [c*d,]
+        # 这里使用扁平向量存储每个聚类的累积残差，后续会按照 (cluster, dim) 块填充。
         un_vlad = torch.zeros(self.num_clusters * self.desc_dim)
         if self.vlad_mode == 'hard':
             # Get labels for assignment of descriptors
@@ -246,6 +274,7 @@ class VLAD:
                         f"{self.cache_dir}/{cache_id}_l.pt")
             else:
                 labels = self.kmeans.predict(query_descs)   # [q]
+                # 将每个描述子分配到最邻近的聚类中心。
                 if cache_id is not None and self.can_use_cache_vlad():
                     torch.save(labels, 
                             f"{self.cache_dir}/{cache_id}_l.pt")
@@ -257,6 +286,7 @@ class VLAD:
                 #  Shape:[q, c, d]  ->  [q', d] -> [d]
                 cd_sum = residuals[labels==k,k].sum(dim=0)
                 if self.intra_norm:
+                    # intra_norm: 对每个聚类内部做 L2 归一化，避免大 cluster 影响过大。
                     cd_sum = F.normalize(cd_sum, dim=0)
                 un_vlad[k*self.desc_dim:(k+1)*self.desc_dim] = cd_sum
         else:       # Soft cluster assignment
@@ -271,6 +301,7 @@ class VLAD:
                         ein.rearrange(query_descs, "q d -> q 1 d"), 
                         ein.rearrange(self.c_centers, "c d -> 1 c d"), 
                         dim=2)
+                # 温度越低，softmax 越尖锐；越高则越平均。
                 soft_assign = F.softmax(self.soft_temp*cos_sims, 
                         dim=1)
                 if cache_id is not None and self.can_use_cache_vlad():
@@ -286,6 +317,7 @@ class VLAD:
                     cd_sum = F.normalize(cd_sum, dim=0)
                 un_vlad[k*self.desc_dim:(k+1)*self.desc_dim] = cd_sum
         # Normalize the VLAD vector
+        # 最后一步将拼接后的向量整体 L2 归一化，得到最终全局描述子。
         n_vlad = F.normalize(un_vlad, dim=0)
         return n_vlad
     
@@ -313,9 +345,11 @@ class VLAD:
             - multi_res:    VLAD descriptors for the queries
         """
         if cache_ids is None:
+            # 若未指定 cache_ids，则与输入列表长度匹配，默认为 None（不缓存）。
             cache_ids = [None] * len(multi_query)
         res = []
         for (q, c) in zip(multi_query, cache_ids):   
+            # 逐个图像调用 generate，可以根据 cache_id 命中缓存。
             res.append(self.generate(q, c))
         # res = [self.generate(q, c) \
         #         for (q, c) in zip(multi_query, cache_ids)]
@@ -325,6 +359,7 @@ class VLAD:
             try:    # Otherwise numpy
                 res = np.stack(res)
             except TypeError:
+                # 若输入长度不齐（例如每张图像的描述子数量不同），保持列表形式返回。
                 pass    # Let it remain as a list
         return res
     
@@ -357,16 +392,19 @@ class VLAD:
                     f"{self.cache_dir}/{cache_id}_r.pt")
         else:
             if type(query_descs) == np.ndarray:
+                # numpy -> torch，确保后续操作保持 float32 精度。
                 query_descs = torch.from_numpy(query_descs)\
                     .to(torch.float32)
             if self.norm_descs:
                 query_descs = F.normalize(query_descs)
+            # residuals[q, c, d] = descriptor_q - center_c
             residuals = ein.rearrange(query_descs, "q d -> q 1 d") \
                     - ein.rearrange(self.c_centers, "c d -> 1 c d")
             if cache_id is not None and self.can_use_cache_vlad():
                 cid_dir = f"{self.cache_dir}/"\
                         f"{os.path.split(cache_id)[0]}"
                 if not os.path.isdir(cid_dir):
+                    # 某些 cache_id 可能包含子文件夹（如 splitA/image001），需提前创建。
                     os.makedirs(cid_dir)
                     print(f"Created directory: {cid_dir}")
                 torch.save(residuals, 
@@ -469,11 +507,20 @@ def get_top_k_recall(top_k: List[int], db: torch.Tensor,
     if use_gpu:
         res = faiss.StandardGpuResources()
         index = faiss.index_cpu_to_gpu(res, 0 , index)
-    # Get the max(top-k) retrieval, tnen calculate remaining recalls
+    # Get the max(top-k) retrieval (cap at GPU k-select limit)
     index.add(db)
-    distances, indices = index.search(qu, max(top_k))
+    k_req = max(top_k)
+    if use_gpu:
+        k_req = min(k_req, 2048)
+    distances, indices = index.search(qu, k_req)
     recalls = dict(zip(top_k, [0]*len(top_k)))
-    # print(qu.shape,indices.shape)
+    # print(qu.shape, indices.shape)
+    # 调试输出（已注释以避免刷屏）
+    # print(f"DEBUG INFO: gt_pos shape: {gt_pos.shape}")
+    # print(f"DEBUG INFO: indices shape: {indices.shape}")
+    # print(f"DEBUG INFO: Max index in indices: {indices.max()}")
+    # print(f"DEBUG INFO: indices sample: {indices[0]}")
+
     for k in top_k:
         recalls[k] = np.sum(gt_pos[indices[:,:k]]) / min(np.sum(gt_pos), k)
     return distances, indices, recalls
@@ -488,7 +535,7 @@ def get_top_k_recall(top_k: List[int], db: torch.Tensor,
 #     return dist
 
 
-def compute_cosine_sim(qu: torch.Tensor, db: torch.Tensor, method: str = "cosine", use_gpu: bool = False, norm_descs: bool = True):
+def compute_cosine_sim(qu: torch.Tensor, db: torch.Tensor, method: str = "cosine", use_gpu: bool = False, norm_descs: bool = True, k: int | None = None):
     if len(qu.shape) == 1:
         qu = qu.unsqueeze(0)
     if norm_descs:
@@ -504,9 +551,16 @@ def compute_cosine_sim(qu: torch.Tensor, db: torch.Tensor, method: str = "cosine
     if use_gpu:
         res = faiss.StandardGpuResources()
         index = faiss.index_cpu_to_gpu(res, 0 , index)
-    # Get the max(top-k) retrieval, tnen calculate remaining recalls
+    # Retrieval count: full db on CPU; cap on GPU or when k is provided
     index.add(db)
-    distances, indices = index.search(qu, db.shape[0])
+    if k is None:
+        k_req = db.shape[0] if not use_gpu else min(db.shape[0], 2048)
+    else:
+        k_req = int(k)
+        if use_gpu:
+            k_req = min(k_req, 2048)
+        k_req = max(1, min(k_req, db.shape[0]))
+    distances, indices = index.search(qu, k_req)
 
     return distances, indices
 
@@ -523,17 +577,22 @@ def compute_retrieval_recall(dataset, eval_ratios: List[float] = [0.01, 0.02, 0.
     """
     assert dataset is not None, "Dataset is None -> please provide a TD2 keyframe dataset instance"
     # create recall dict from eval_threshs
-    eval_threshs = [int(i*len(dataset.keyframes)) for i in eval_ratios]
+    #为了报错改动eval_threshs = [int(i*len(dataset.keyframes)) for i in eval_ratios]
+    num_samples = getattr(dataset, "num_keyframes", len(dataset.keyframes))
+    eval_threshs = [max(1, int(r * num_samples)) for r in eval_ratios]
+    # Cap thresholds to GPU k-select limit when using GPU Faiss
+    if torch.cuda.is_available():
+        eval_threshs = [min(t, 2048) for t in eval_threshs]
     recall_overall = {eval_ratios[i]: [] for i in range(len(eval_ratios))}
     for i in tqdm.tqdm(range(len(dataset.keyframes)), total=len(dataset.keyframes), desc="Computing recall over all frames"):
         query_idx = i
-        if query_idx % 20 == 0:
+        if query_idx % 5 == 0:#原来是20
             dist, idcs, recall = get_top_k_recall(top_k=eval_threshs,
                                                 db=dataset.global_desc,
                                                 qu=dataset.global_desc[query_idx],
                                                 gt_pos=dataset.gt_loop_matrix[query_idx], 
                                                 method="cosine",
-                                                use_gpu=False,
+                                                use_gpu=torch.cuda.is_available(),
                                                 )
             for rat, topk in zip(eval_ratios, eval_threshs):
                 recall_overall[rat].append(float(recall[topk]))

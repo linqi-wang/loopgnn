@@ -17,6 +17,12 @@ from omegaconf import DictConfig, OmegaConf
 from torcheval.metrics import (BinaryAUPRC, BinaryF1Score,
                                BinaryRecallAtFixedPrecision, Mean)
 
+# -----------------------------------------------------------------------------
+# 功能：在已经得到 LoopGNN 预测分数的前提下，对分数最高的若干对帧执行几何验证（RANSAC）。
+# 这是论文实验中的“LoopGNN + RANSAC”对比，用于分析联合使用是否带来额外收益。
+# 相比 inference_epipolar_ransac，这里不再运行模型，只从磁盘读取预测与局部描述子。
+# -----------------------------------------------------------------------------
+
 # set seed
 np.random.seed(42)
 torch.manual_seed(42)
@@ -24,6 +30,7 @@ torch.manual_seed(42)
 DEFAULT_RANSAC_ITERS = 2000
 DEFAULT_RANSAC_CONF = 0.95
 DEFAULT_REPROJ_THRESH = 3
+# 默认 RANSAC 参数，与 inference_epipolar_ransac 保持一致，便于公平比较。
 
 
 
@@ -36,6 +43,7 @@ class LoopGNNInference(torch_geometric.data.Dataset):
         Initializes a graph dataset.
         Args:
         """
+        # params/scenes/split 定义评估上下文，与其它推理脚本一致。
         self.params = params
         self.scenes = scenes
         self.split = split
@@ -72,12 +80,25 @@ class LoopGNNInference(torch_geometric.data.Dataset):
             points1, points2 = points1.cpu().numpy(), points2.cpu().numpy()
 
         F, inliers_mask = cv2.findFundamentalMat(points1, points2, cv2.FM_RANSAC, reproj_thresh, ransac_conf, num_iters)
+        if F is None or inliers_mask is None:
+            # 若 RANSAC 失败（可能因为点太少），直接返回 (None, None) 由上层跳过。
+            return None, None
         assert inliers_mask.shape[1] == 1
         inliers_mask = inliers_mask[:, 0]
         return F, inliers_mask.astype(bool)
         
 
-    def evaluate_trained_model(self, predictions_path, top_k_pairs):
+    def _default_predictions_path(self) -> str:
+        ckpt_parent = os.path.basename(os.path.dirname(self.params.inference.checkpoint))
+        return os.path.join(
+            self.params.paths.project,
+            "data",
+            self.params.main.dataset,
+            self.params.main.kp_method,
+            ckpt_parent,
+        )
+
+    def evaluate_trained_model(self, predictions_path=None, top_k_pairs=100):
         metrics = defaultdict(list)
         
         average_precision = BinaryAUPRC()
@@ -86,9 +107,14 @@ class LoopGNNInference(torch_geometric.data.Dataset):
         average_relative_pose_error = Mean()
         average_translation_error = Mean()
                 
+        if predictions_path is None:
+            predictions_path = "/home/wxm/Loopgnn/data/RUT_RT/xfeat/dummy-mueb5lp6"
+        print(f"Loading cached predictions from: {predictions_path}")
         # load pred_scores into numpy array
         for scene_idx in list(self.test_graphdata.scene_vlad_sim.keys()):
-            self.pred_score_arrays[scene_idx] = torch.load(f"{predictions_path}/test_sim_scene_idx_{scene_idx}.pt", weights_only=True).numpy()
+            self.pred_score_arrays[scene_idx] = torch.load(
+                f"{predictions_path}/td2_test_gnn_sim_scene_idx_{scene_idx}.pt", weights_only=True
+            ).numpy()
             self.ransac_score_arrays[scene_idx] = np.zeros_like(self.pred_score_arrays[scene_idx])
 
         overall_avg_prec, overall_max_rec, overall_f1 = dict(), dict(), dict()
@@ -115,21 +141,25 @@ class LoopGNNInference(torch_geometric.data.Dataset):
             for local_idx in tqdm.tqdm(range(scene_len), total=scene_len):
                 neighborhood_ind = np.argpartition(self.test_graphdata.scene_vlad_sim[scene_idx][local_idx, :], topk)[-topk:]
                 neighborhood_mask[local_idx, neighborhood_ind] = 1
+            # neighborhood_mask 仅保留 VLAD 检索到的候选边，这样评估范围与 LoopGNN 原始推理保持一致。
 
 
             # extract relevant pairs of frames given high scores in preds
             self.ransac_score_arrays[scene_idx] = np.zeros_like(self.pred_score_arrays[scene_idx])
             # query_idcs, target_idcs = torch.where(torch.from_numpy(self.pred_score_arrays[scene_idx]) > 0.005)
             top_pairs = np.argpartition(self.pred_score_arrays[scene_idx], top_k_pairs)[-top_k_pairs:]
+            # 仅对得分最高的 top_k_pairs 执行几何验证，可根据算力调整（论文实验通常在几千对左右）。
             query_idcs, target_idcs = np.unravel_index(top_pairs, self.pred_score_arrays[scene_idx].shape)
             for query_idx, target_idx in tqdm.tqdm(zip(query_idcs, target_idcs), total=len(query_idcs)):
                 # query_global_desc = scene_global_desc[query_idx]
                 query_desc = kp_desc[query_idx]
-                query_kp = kp[query_idx]
+                query_desc = query_desc.reshape(query_desc.shape[0], -1)
+                query_kp = kp[query_idx].reshape(-1, 2)
                 query_pose = node_poses[query_idx]
 
                 target_desc = kp_desc[target_idx]
-                target_kp = kp[target_idx]
+                target_desc = target_desc.reshape(target_desc.shape[0], -1)
+                target_kp = kp[target_idx].reshape(-1, 2)
                 target_pose = node_poses[target_idx]
 
 
@@ -153,11 +183,9 @@ class LoopGNNInference(torch_geometric.data.Dataset):
 
                 mkpts0, mkpts1 = query_kp[idx0], target_kp[idx1]
                 F, inlier_mask = self.find_epipolor_geometry(mkpts0, mkpts1)
-
-                inlier_kpts0 = mkpts0[inlier_mask]
-                inlier_kpts1 = mkpts1[inlier_mask]
-
-                if F is not None:
+                if F is not None and inlier_mask is not None:
+                    inlier_kpts0 = mkpts0[inlier_mask]
+                    inlier_kpts1 = mkpts1[inlier_mask]
                     pred_score = len(inlier_kpts0)/len(mkpts1)
                     self.ransac_score_arrays[scene_idx][query_idx, target_idx] = pred_score
 
@@ -181,6 +209,7 @@ class LoopGNNInference(torch_geometric.data.Dataset):
                     average_relative_pose_error.update(torch.tensor(theta_deg_error))
                 else:
                     self.ransac_score_arrays[scene_idx][query_idx, target_idx] = 0.00000001
+                    # 若估计失败，仍写入一个极小值，避免影响后续 numpy 计算。
 
             labels = torch.from_numpy(self.test_graphdata.kf_data.gt_loop_matrix[scene_idx]).flatten().long()
             preds = torch.from_numpy(self.ransac_score_arrays[scene_idx]).flatten()
@@ -204,15 +233,18 @@ class LoopGNNInference(torch_geometric.data.Dataset):
         metrics['test/f1'] = np.mean(list(overall_f1.values()))
         metrics['test/ape'] = np.mean(list(overall_ape.values()))
         metrics['test/ate'] = np.mean(list(overall_ate.values()))
+        # 与推理脚本保持同样的统计口径，其中 APE/ATE 反映几何估计误差。
                                       
         return metrics
 
 
-@hydra.main(version_base=None, config_path="../../config", config_name="config_td2")
+@hydra.main(version_base=None, config_path="../../config", config_name="config_RUT_PT")
 def main(params: DictConfig):
     inference_data = LoopGNNInference(params=params, scenes=params.data[params.main.dataset].test, split="test")
     # Adjust the number of top_k_pairs based on the chosen evaluation criteria
-    result = inference_data.evaluate_trained_model(predictions_path="data/td2/outputs/youthful-flower-155", top_k_pairs=2000)
+    # predictions_path/top_k_pairs 可由命令行覆盖，例如：
+    #   python inference_precomputed_ransac.py predictions_path=... top_k_pairs=5000
+    result = inference_data.evaluate_trained_model(top_k_pairs=2000)
     print(result)
 
 if __name__ == "__main__":

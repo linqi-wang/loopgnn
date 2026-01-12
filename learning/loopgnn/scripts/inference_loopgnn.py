@@ -20,6 +20,15 @@ from torcheval.metrics import BinaryAUPRC, BinaryRecallAtFixedPrecision, Mean, B
 # from matching import get_matcher
 # from matching.viz import plot_matches
 
+# -----------------------------------------------------------------------------
+# 核心推理脚本：运行训练好的 LoopGNN 模型，复现论文中的主结果。
+# 执行流程对应论文 Sec. 3.2（Global + Local Branch）：
+#   1. 根据 VLAD 相似度检索候选回环，构造局部图；
+#   2. 调用 LoopGNN.forward，对节点/边特征做联合建模，得到预测得分；
+#   3. 在全测试集上统计 AP / Max Recall / F1；
+#   4. 保存每个场景的得分矩阵，便于分析。
+# -----------------------------------------------------------------------------
+
 # set seed
 np.random.seed(42)
 torch.manual_seed(42)
@@ -35,6 +44,7 @@ class LoopGNNInference(torch_geometric.data.Dataset):
         Initializes a graph dataset.
         Args:
         """
+        # params：Hydra 配置；scenes：评估的测试序列；split：数据划分标签。
         self.params = params
         self.scenes = scenes
         self.split = split
@@ -45,17 +55,19 @@ class LoopGNNInference(torch_geometric.data.Dataset):
         self.test_scenes = params.data[params.main.dataset].test
 
         self.test_graphdata = GraphDataset(self.params, self.test_scenes, split='test')
+        # 与训练相同，每次加载一个查询关键帧的局部图。
         self.test_graph_loader = torch_geometric.loader.DataLoader(self.test_graphdata, batch_size=1, num_workers=4, shuffle=False)
         
 
     def evaluate_trained_model(self, model):
         metrics = defaultdict(list)
         
+        # 指标与论文主文一致：AP、Max于 Recall@Precision=1、F1。
         average_precision = BinaryAUPRC()
         maximum_recall = BinaryRecallAtFixedPrecision(min_precision=1.0)
         f1_score = BinaryF1Score(device=self.params.main.device)
-
         # construct multiple dicts holding the predicted scores per scene
+        # pred_scores_dict 累积不同查询视角下同一边的多次预测，用于后续平均。
         self.pred_scores_dict = dict()
         self.pred_score_arrays = dict()
         self.pred_score_arrays_median = dict()
@@ -74,6 +86,8 @@ class LoopGNNInference(torch_geometric.data.Dataset):
                 local_idx = idx - self.test_graphdata.kf_data.scene_idx_offsets[scene_idx]
 
                 # Given the idx of the query frame, extract the top-k similar frames
+                # retrieval_ratio * scene_size => 候选节点数量，最多 100 个。
+                # 这些节点构成 LoopGNN 图中的邻域，用于局部推理。
                 topk = min(int(self.params.preprocessing.retrieval_ratio * len(self.test_graphdata.kf_data.keyframes[scene_idx])), 100)
                 neighborhood_ind = np.argpartition(self.test_graphdata.scene_vlad_sim[scene_idx][local_idx, :], topk)[-topk:]
                 neighborhood_ind = np.append(neighborhood_ind, local_idx)
@@ -84,6 +98,8 @@ class LoopGNNInference(torch_geometric.data.Dataset):
                 clusters = np.split(sorted_indices, cluster_boundaries + 1)
                 
                 # assign nodes to clusters
+                # cluster_dict 将节点划分到连续序列 cluster（同一 cluster 表示时间上相邻的片段）。
+                # 论文中这是为了避免同一轨迹子序列互相连接，保留跨段候选。
                 cluster_dict = {}
                 for i, cluster in enumerate(clusters):
                     for node in cluster.tolist():
@@ -94,12 +110,17 @@ class LoopGNNInference(torch_geometric.data.Dataset):
                 for i_rel, i in enumerate(neighborhood_ind):
                     for j_rel, j in enumerate(neighborhood_ind):
                         if i != j:
+                            # global_edge_list 使用原始关键帧索引（用于保存/对齐 GT），edge_list 则使用局部子图索引。
+                            # edge_feat_list: 全局检索得分，作为 LoopGNN 输入中的预筛特征（论文 Sec. 3.2.1）。
+                            # edge_rel_poses: 预计算的相对位姿，供模型融合几何信息。
                             global_edge_list.append([i, j])
                             edge_list.append([i_rel, j_rel])
                             edge_feat_list.append(float(self.test_graphdata.scene_vlad_sim[scene_idx][i, j]))
                             edge_gt_list.append(self.test_graphdata.kf_data.gt_loop_matrix[scene_idx][i, j])
                             edge_rel_poses.append(torch.from_numpy(self.test_graphdata.kf_data.compute_rel_trafo_scene(i, j, scene_idx)))
                             if cluster_dict[i] == cluster_dict[j]:
+                                # pot_loop_edges: 1 表示跨 cluster（潜在回环），0 表示本地连续帧。
+                                # 论文中 LoopGNN 利用该先验提示模型重点关注跨段连接。
                                 pot_loop_edges.append(0)
                             else:    
                                 pot_loop_edges.append(1)
@@ -121,6 +142,9 @@ class LoopGNNInference(torch_geometric.data.Dataset):
                 pot_loop_edges = torch.tensor(pot_loop_edges, dtype=torch.int32).contiguous()
                 query_edges = torch.tensor(query_edges, dtype=torch.int32).contiguous()
 
+                # 将所有信息打包成 torch_geometric.data.Data，
+                # 字段对齐论文中 LoopGNN 输入：node_feats/node_kps -> 全局+局部特征，
+                # edge_attr/rel_poses/pot_loop_edges -> 候选边的语义与几何信息。
                 data = torch_geometric.data.Data(node_feats=node_feats,
                                                 node_kps=node_kps,
                                                 node_poses=node_poses,
@@ -134,6 +158,7 @@ class LoopGNNInference(torch_geometric.data.Dataset):
 
                 pred_scores = model.forward(data)[0].squeeze(1)
 
+                # query_edges==1 表示包含原始查询帧的边，仅这些边会被用于最终评估。
                 query_scores = pred_scores[data.query_edges == 1]
                 query_gt = data.y[data.query_edges == 1]
                 query_global_edges = global_edges[:, data.query_edges == 1]
@@ -153,6 +178,7 @@ class LoopGNNInference(torch_geometric.data.Dataset):
             save_path = f"data/{self.params.main.dataset}/{self.params.main.kp_method}/{self.params.inference.checkpoint.split('/')[-2]}"
             if not os.path.exists(save_path):
                 os.makedirs(save_path)
+            # 保存每个场景的预测分数矩阵，便于绘制回环热力图或做后处理。
             torch.save(torch.from_numpy(self.pred_score_arrays[scene_idx]), f"{save_path}/td2_test_gnn_sim_scene_idx_{scene_idx}.pt")
 
         overall_avg_prec, overall_max_rec, overall_f1 = dict(), dict(), dict()
@@ -177,18 +203,20 @@ class LoopGNNInference(torch_geometric.data.Dataset):
         metrics['test/avgprec'] = np.mean(list(overall_avg_prec.values()))
         metrics['test/max_rec'] = np.mean(list(overall_max_rec.values()))
         metrics['test/f1'] = np.mean(list(overall_f1.values()))
+        # 这些指标直接对应论文 Table 1 / Table 2 的结果列，可用于复现。
 
         return metrics
                     
 
 
-@hydra.main(version_base=None, config_path="../../config", config_name="config_td2")
+@hydra.main(version_base=None, config_path="../../config", config_name="config_HAUD")
 def main(params: DictConfig):
 
     inference_data = LoopGNNInference(params=params, scenes=params.data[params.main.dataset].test, split="test")
 
     model = LoopGNN(params)
     # Define model checkpoint to continue training
+    # 加载训练完成的权重：默认路径由 hydra 配置传入 (params.inference.checkpoint)。
     chckpt = torch.load(os.path.join(params.paths.project, params.inference.checkpoint), map_location=params.main.device)
     missing_keys, unexpected_keys = model.load_state_dict(chckpt, strict=False)
     model = model.to(params.main.device)

@@ -17,6 +17,16 @@ from omegaconf import DictConfig, OmegaConf
 from torcheval.metrics import (BinaryAUPRC, BinaryF1Score,
                                BinaryRecallAtFixedPrecision, Mean)
 
+# -----------------------------------------------------------------------------
+# 目的：模拟传统视觉里程计 / 回环检测中“几何验证”步骤。
+# 逻辑与论文 Sec. 4 Ablations 中的对比实验一致：
+#   1. 使用 VLAD 召回 top-k 候选帧；
+#   2. 通过局部描述子的互相匹配 + RANSAC 估计基础矩阵/本质矩阵；
+#   3. 根据内点比例打分，并计算相对姿态误差 (APE/ATE)；
+#   4. 输出 AP / Max Recall / F1 等指标。
+# 该脚本帮助我们理解：LoopGNN 通过图推理替代昂贵的几何验证是否有优势。
+# -----------------------------------------------------------------------------
+
 # set seed
 np.random.seed(42)
 torch.manual_seed(42)
@@ -24,6 +34,7 @@ torch.manual_seed(42)
 DEFAULT_RANSAC_ITERS = 2000
 DEFAULT_RANSAC_CONF = 0.95
 DEFAULT_REPROJ_THRESH = 3
+# 以上参数对应 OpenCV RANSAC 的迭代次数、置信度与像素重投影阈值，可根据场景调节。
 
 
 
@@ -36,6 +47,9 @@ class EpipolarRansacInference(torch_geometric.data.Dataset):
         Initializes a graph dataset.
         Args:
         """
+        # params：Hydra 配置对象；
+        # scenes：需要评估的测试序列；
+        # split：数据划分（默认 'test'）。
         self.params = params
         self.scenes = scenes
         self.split = split
@@ -54,6 +68,7 @@ class EpipolarRansacInference(torch_geometric.data.Dataset):
         self.ransac_score_arrays = dict()
 
         self.match_min_cossim = 0.82
+        # match_min_cossim：描述子余弦相似度阈值，用于过滤掉低质量匹配。
 
 
     def find_epipolor_geometry(
@@ -68,6 +83,7 @@ class EpipolarRansacInference(torch_geometric.data.Dataset):
         assert points1.shape == points2.shape
         assert points1.shape[1] == 2
         # check if points1 is a torch tensor
+        # 支持 torch.Tensor / numpy 输入，便于与上游张量接口对接。
         if isinstance(points1, torch.Tensor):
             points1, points2 = points1.cpu().numpy(), points2.cpu().numpy()
 
@@ -83,6 +99,7 @@ class EpipolarRansacInference(torch_geometric.data.Dataset):
         average_precision = BinaryAUPRC()
         maximum_recall = BinaryRecallAtFixedPrecision(min_precision=1.0)
         f1_score = BinaryF1Score(device=self.params.main.device, threshold=0.8)
+        # 平均姿态误差（角度/平移）用 Mean 累积。
         average_relative_pose_error = Mean()
         average_translation_error = Mean()
                 
@@ -101,6 +118,7 @@ class EpipolarRansacInference(torch_geometric.data.Dataset):
 
 
             # Given the idx of the query frame, extract the top-k similar frames
+            # 与 VLAD inference 一样，先根据全局描述子召回候选帧，再做几何验证。
             topk = min(int(0.01 * len(self.test_graphdata.kf_data.keyframes[scene_idx])), 100)
             
             # gt labels
@@ -109,18 +127,21 @@ class EpipolarRansacInference(torch_geometric.data.Dataset):
             # keypoint data
             kp_desc = self.test_graphdata.kf_data.kp_descriptor_matrix[scene_idx] # .reshape(-1, self.num_kp*self.desc_dim)
             kp = self.test_graphdata.kf_data.kp_matrix[scene_idx] # [keyframes_idcs, :, :].reshape(-1, self.num_kp*2)
-            node_poses = self.test_graphdata.kf_data.pose_matrix[scene_idx] # [keyframes_idcs, :, :].reshape(-1, 4*4)
-
+            node_poses = self.test_graphdata.kf_data.pose_matrix[scene_idx] # [keyframes_idcs, :, :].reshape(-1, 4*4
             for query_idx in tqdm.tqdm(list(range(scene_len)), total=scene_len, desc="Evaluating model"):
                 query_neighborhood = np.argpartition(self.test_graphdata.scene_vlad_sim[scene_idx][query_idx, :], topk)[-topk:]
                 for target_idx in query_neighborhood:
 
-                    query_desc = kp_desc[query_idx]
-                    query_kp = kp[query_idx]
+                    # query_desc = kp_desc[query_idx]
+                    # query_kp = kp[query_idx]
+                    query_desc = kp_desc[query_idx].reshape(-1, self.desc_dim)
+                    query_kp = kp[query_idx].reshape(-1, 2)
                     query_pose = node_poses[query_idx]
 
-                    target_desc = kp_desc[target_idx]
-                    target_kp = kp[target_idx]
+                    # target_desc = kp_desc[target_idx]
+                    # target_kp = kp[target_idx]
+                    target_desc = kp_desc[target_idx].reshape(-1, self.desc_dim)
+                    target_kp = kp[target_idx].reshape(-1, 2)
                     target_pose = node_poses[target_idx]
 
                     cossim = query_desc @ target_desc.t()
@@ -131,6 +152,7 @@ class EpipolarRansacInference(torch_geometric.data.Dataset):
 
                     idx0 = torch.arange(len(match12), device=match12.device)
                     mutual = match21[match12] == idx0
+                    # mutual matching: 仅保留双向一致的特征对（经典 cross-check 策略）。
 
                     if self.match_min_cossim > 0:
                         cossim, _ = cossim.max(dim=1)
@@ -149,6 +171,7 @@ class EpipolarRansacInference(torch_geometric.data.Dataset):
                         inlier_kpts1 = mkpts1[inlier_mask]
 
                         if F is not None:
+                            # inlier ratio 作为回环置信度。若>0.5，再估计本质矩阵求姿态误差。
                             pred_score = len(inlier_kpts0)/len(mkpts1)
                             self.ransac_score_arrays[scene_idx][query_idx, target_idx] = pred_score
 
@@ -204,9 +227,12 @@ class EpipolarRansacInference(torch_geometric.data.Dataset):
                     
 
 
-@hydra.main(version_base=None, config_path="../../config", config_name="config_td2")
+@hydra.main(version_base=None, config_path="../../config", config_name="config_RUT_PT")
 def main(params: DictConfig):
 
+    # 与 inference_vlad 相同的入口，但增加几何验证与姿态误差统计。
+    # 运行示例：
+    #   python inference_epipolar_ransac.py main.dataset=td2 main.kp_method=superpoint
     inference_data = EpipolarRansacInference(params=params, scenes=params.data[params.main.dataset].test, split="test")
     result = inference_data.evaluate()
     print(result)

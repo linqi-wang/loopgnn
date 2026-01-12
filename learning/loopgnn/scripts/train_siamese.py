@@ -21,9 +21,16 @@ from loopgnn.utils.metrics import compute_max_recall
 
 torch.cuda.empty_cache()
 
+# -----------------------------------------------------------------------------
+# Siamese 训练脚本：用于探索论文附录中的对照实验（仅保留查询-候选边，或采用成对输入）。
+# 与主训练脚本类似，但数据集换为 GraphDatasetSiamese，并可在训练初期冻结部分模块。
+# 初学者可以借此理解不同训练范式对 LoopGNN 的影响，为后续模型修改提供参考。
+# -----------------------------------------------------------------------------
+
 class LoopGNNTrainer:
 
     def __init__(self, params: DictConfig):
+        # params: Hydra 配置对象，与主训练脚本共享同一结构。
 
         self.device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
         self.params = params
@@ -36,6 +43,7 @@ class LoopGNNTrainer:
         # chckpt = torch.load(os.path.join(params.paths.models, params.predict.checkpoint), map_location=self.device)
         # missing_keys, unexpected_keys = self.gnn.load_state_dict(chckpt, strict=False)
         self.gnn = self.gnn.to(self.device)
+        # 同样复用 LoopGNN 结构，只是训练数据不同。
         
 
         self.train_scenes = params.data[params.main.dataset].train
@@ -73,6 +81,8 @@ class LoopGNNTrainer:
 
                 if self.epoch >= 3:
                         # freeze main GNN parameters
+                        # 对 Siamese 设置可选的“冻结”策略：前三轮更新全量，其后只更新最后几层。
+                        # 可用于复现论文中的 ablation 或调研新 loss。
                         for name, param in self.gnn.named_parameters():
                             if "conv" in name or "edge" in name or "netvlad" in name:
                                 param.requires_grad = False
@@ -88,6 +98,7 @@ class LoopGNNTrainer:
                         binary_loss = 0.0
                     else:
                         binary_loss = F.binary_cross_entropy(pred_scores, data.y.float()) + 0.2 * F.binary_cross_entropy(pred_scores[data.query_edges == 1], data.y[data.query_edges == 1].float())
+                        # 与主训练相同的双重 BCE 机制，使 Siamese 版也关注查询相关边。
                     
                     loss = binary_loss
                 
@@ -134,11 +145,11 @@ class LoopGNNTrainer:
                         pred_scores = out[0].squeeze(-1)
 
         
-                        if not torch.isnan(pred_scores).any():
-                            binary_loss = F.binary_cross_entropy(pred_scores, data.y.float())
-                            if torch.sum(data.query_edges == 1) > 0:
-                                average_precision.update(pred_scores[data.query_edges == 1], data.y[data.query_edges == 1])
-                                maximum_recall.update(pred_scores[data.query_edges == 1], data.y[data.query_edges == 1])
+                    if not torch.isnan(pred_scores).any():
+                        binary_loss = F.binary_cross_entropy(pred_scores, data.y.float())
+                        if torch.sum(data.query_edges == 1) > 0:
+                            average_precision.update(pred_scores[data.query_edges == 1], data.y[data.query_edges == 1])
+                            maximum_recall.update(pred_scores[data.query_edges == 1], data.y[data.query_edges == 1])
                             
                         else:
                             print(f"observed NaNs in network output {torch.isnan(pred_scores).any()}, {torch.isnan(data.y).any()}")
@@ -169,6 +180,7 @@ class LoopGNNTrainer:
                                                wandb.run.name)
                 if not os.path.exists(checkpoint_folder):
                     os.makedirs(checkpoint_folder, exist_ok=True)
+                # 保存模型权重，供 inference_precomputed / 对比实验载入。
                 torch.save(self.gnn.state_dict(), os.path.join(checkpoint_folder, f"gnn_ep{epoch}.pth"))
 
             del metrics
@@ -182,6 +194,7 @@ def main(params: DictConfig):
             config=OmegaConf.to_container(params),
             mode="online" if params.main.wandb else "disabled",
             )
+    # 可以通过修改 Hydra 配置选择 Siamese vs 主训练数据集，以比较不同策略的效果。
 
 
     if params.main.wandb:

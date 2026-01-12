@@ -6,9 +6,9 @@ from typing import Optional
 import pprint
 
 
-def read_se3(folder: str, n: Optional[int] = None, skip: int = 1, abs: bool = False) -> np.ndarray:
-    mode = "abs" if abs else ""
-    paths = sorted(glob(os.path.join(folder, "*_gt_" + mode + "_pose.npy")))[:n:skip]
+def read_se3(folder: str, n: Optional[int] = None, skip: int = 1, abs: bool = True) -> np.ndarray:
+    mode = "_gt_abs_pose.npy" if abs else "_gt_pose.npy"
+    paths = sorted(glob(os.path.join(folder, f"*{mode}")))[:n:skip]
     poses = np.stack([np.load(p) for p in paths], axis=0)
     return poses
 
@@ -32,7 +32,7 @@ def plot_coordinate_frame(ax, pose, size=2):
 
 
 def main():
-    folder_path = "/export/dorers/nclt/keyframes/2013-01-10"
+    folder_path = "data/td2/train/2023-11-14-15-02-21_figure_8/"
     print(f"Reading poses from {folder_path}.")
     poses = read_se3(folder_path, 100, 8)
     print("Creating coordinate frames.")

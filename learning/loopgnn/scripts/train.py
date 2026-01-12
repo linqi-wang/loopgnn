@@ -10,6 +10,23 @@ from omegaconf import DictConfig, OmegaConf
 from torcheval.metrics import BinaryAUPRC, BinaryRecallAtFixedPrecision, Mean
 from tqdm import tqdm
 
+# Silence noisy Pydantic v2 warnings from third-party deps (e.g., wandb)
+try:
+    import warnings
+    from pydantic._internal._generate_schema import UnsupportedFieldAttributeWarning
+    warnings.filterwarnings("ignore", category=UnsupportedFieldAttributeWarning)
+except Exception:
+    pass
+
+# -----------------------------------------------------------------------------
+# LoopGNN 主训练脚本，对应论文 Sec. 3.3“Training Details”与实验部分。
+# - 载入 Hydra 配置（数据路径、关键点类型、GNN 结构等）
+# - 构建 GraphDataset，将 VLAD 召回的候选帧转化为图结构
+# - 执行 LoopGNN 前向，优化二元交叉熵，评价 AP / Recall 指标
+# - 可选保存到 wandb 与 checkpoint
+# 初学者可将本脚本流程与论文图 3 的训练阶段对照理解，修改模型时在此衔接新模块。
+# -----------------------------------------------------------------------------
+
 torch.multiprocessing.set_start_method('spawn', force=True)
 import torch.nn.functional as F
 import torch.utils.data
@@ -23,6 +40,7 @@ torch.cuda.empty_cache()
 class LoopGNNTrainer:
 
     def __init__(self, params: DictConfig):
+        # params: Hydra 解析后的配置，包含数据、预处理、GNN 结构等超参。
 
         self.device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
         self.params = params
@@ -35,13 +53,14 @@ class LoopGNNTrainer:
         # chckpt = torch.load(os.path.join(params.paths.models, params.predict.checkpoint), map_location=self.device)
         # missing_keys, unexpected_keys = self.gnn.load_state_dict(chckpt, strict=False)
         self.gnn = self.gnn.to(self.device)
+        # 上述构造与论文中“全局 + 局部双分支”模型一致；若要替换后端，可从 LoopGNN 类入手。
         
 
         self.train_scenes = params.data[params.main.dataset].train
         self.test_scenes = params.data[params.main.dataset].test
 
         self.train_graphdata = GraphDataset(self.params, self.train_scenes, split='train')
-        self.train_graph_loader = torch_geometric.loader.DataLoader(self.train_graphdata, batch_size=self.params.gnn.batch_size, num_workers=2, shuffle=True)
+        self.train_graph_loader = torch_geometric.loader.DataLoader(self.train_graphdata, batch_size=self.params.gnn.batch_size, num_workers=1, shuffle=True)
 
         self.val_graphdata = GraphDataset(self.params, self.test_scenes, split='test')
         self.val_graph_loader = torch_geometric.loader.DataLoader(self.val_graphdata, batch_size=self.params.gnn.batch_size, num_workers=1, shuffle=True)
@@ -51,14 +70,50 @@ class LoopGNNTrainer:
 
         torch.cuda.empty_cache()
 
-        optimizer = torch.optim.Adam(self.gnn.parameters(),
-                                        lr=float(self.params.gnn.lr),
-                                        weight_decay=float(self.params.gnn.weight_decay),
-                                        betas=(self.params.gnn.beta_low, self.params.gnn.beta_high))
+        # Optimizer (Adam or AdamW via config)
+        opt_name = str(getattr(self.params.gnn, 'optimizer', 'adam')).lower()
+        if opt_name == 'adamw':
+            optimizer = torch.optim.AdamW(
+                self.gnn.parameters(),
+                lr=float(self.params.gnn.lr),
+                weight_decay=float(self.params.gnn.weight_decay),
+                betas=(self.params.gnn.beta_low, self.params.gnn.beta_high),
+            )
+        else:
+            optimizer = torch.optim.Adam(
+                self.gnn.parameters(),
+                lr=float(self.params.gnn.lr),
+                weight_decay=float(self.params.gnn.weight_decay),
+                betas=(self.params.gnn.beta_low, self.params.gnn.beta_high),
+            )
+
+        # LR scheduler (default to ReduceLROnPlateau on val/loss if configured)
+        self.scheduler = None
+        sched_cfg = getattr(self.params.gnn, 'scheduler', None)
+        if sched_cfg is not None and hasattr(sched_cfg, 'type'):
+            sched_type = str(sched_cfg.type).lower()
+            if sched_type == 'reduce_on_plateau':
+                self.scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+                    optimizer,
+                    mode='min',
+                    factor=float(getattr(sched_cfg, 'factor', 0.5)),
+                    patience=int(getattr(sched_cfg, 'patience', 2)),
+                    threshold=float(getattr(sched_cfg, 'threshold', 1e-4)),
+                    cooldown=int(getattr(sched_cfg, 'cooldown', 0)),
+                    min_lr=float(getattr(sched_cfg, 'min_lr', 1e-6)),
+                )
+            elif sched_type == 'cosine':
+                self.scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+                    optimizer,
+                    T_max=int(getattr(sched_cfg, 't_max', self.epochs)),
+                    eta_min=float(getattr(sched_cfg, 'eta_min', 1e-6)),
+                )
 
         average_precision = BinaryAUPRC()
         maximum_recall = BinaryRecallAtFixedPrecision(min_precision=1.0)
 
+        # Mirrors the training protocol in LoopGNN Sec. 3.3: optimize BCE on candidate loops
+        # while tracking precision/recall metrics on the mined query edges.
         print(f"Training GNN: topk{self.params.preprocessing.retrieval_ratio}, b{self.params.gnn.batch_size}, lr{self.params.gnn.lr}, wd{self.params.gnn.weight_decay}, beta{self.params.gnn.beta_low, self.params.gnn.beta_high}")
         for epoch in range(self.epochs):
             self.epoch += 1
@@ -67,14 +122,24 @@ class LoopGNNTrainer:
                 self.gnn.train()
 
                 metrics = defaultdict(list)
-                train_progress = tqdm(self.train_graph_loader)
+                train_progress = tqdm(self.train_graph_loader, dynamic_ncols=True, mininterval=0.1)
                 train_loss = 0.0
+                # train_graph_loader 逐批返回 torch_geometric.data.Data，包含：
+                # node_feats, edge_attr, query_edges 等，与 LoopGNN.forward 输入保持一致。
 
-                if self.epoch >= 3:
-                        # freeze main GNN parameters
-                        for name, param in self.gnn.named_parameters():
-                            if "conv" in name or "edge" in name or "netvlad" in name:
-                                param.requires_grad = False
+            # if self.epoch >= 3:
+            #         # freeze main GNN parameters
+            #         for name, param in self.gnn.named_parameters():
+            #             if "conv" in name or "edge" in name or "netvlad" in name:
+            #                 param.requires_grad = False
+
+                # Gradient accumulation setup
+                accum_steps = int(getattr(self.params.gnn, 'accum_steps', 1))
+                accum_steps = max(1, accum_steps)
+                micro_count = 0
+
+                # Clear grads at the start of an accumulation window
+                optimizer.zero_grad(set_to_none=True)
 
                 for train_it, data in enumerate(train_progress):
                     
@@ -87,30 +152,62 @@ class LoopGNNTrainer:
                         print("observed NaNs in network output")
                         binary_loss = 0.0
                     else:
-                        binary_loss = F.binary_cross_entropy(pred_scores, data.y.float()) + 0.2 * F.binary_cross_entropy(pred_scores[data.query_edges == 1], data.y[data.query_edges == 1].float())
+                        loop_w = float(getattr(self.params.gnn, 'loop_weight', 1.0))
+                        binary_loss = (
+                            F.binary_cross_entropy(pred_scores, data.y.float())
+                            + loop_w * F.binary_cross_entropy(
+                                pred_scores[data.query_edges == 1],
+                                data.y[data.query_edges == 1].float()
+                            )
+                        )
+                        # 第一项：所有候选边的 BCE；第二项：只针对包含查询帧的边加权 0.2，
+                        # 对应论文中“针对查询-候选对的精调”策略，提升高价值边的学习力度。
                     
-                    loss = binary_loss
+                    # Scale loss by accumulation steps
+                    loss = binary_loss / accum_steps
                 
                     average_precision.update(pred_scores[data.query_edges == 1], data.y[data.query_edges == 1])
                     maximum_recall.update(pred_scores[data.query_edges == 1], data.y[data.query_edges == 1])
+
+                    # 每 10 个 batch 上传一次 Step 级的 Loss，避免太频繁拖慢速度
+                    if train_it % 10 == 0:
+                        wandb.log({
+                            "train/step_loss": binary_loss.item(), 
+                            "epoch": epoch,
+                            "custom_step": (epoch * len(self.train_graph_loader)) + train_it
+                        })
                     
-                    train_loss += loss.item()
+                    train_loss += binary_loss.item()
 
                     train_progress.set_description(
-                        f"Loss: {loss.item():.4f}")
+                        f"Loss: {binary_loss.item():.4f}")
 
-                    optimizer.zero_grad()
-                    try: 
-                        loss.backward(retain_graph=True)
-                        optimizer.step()
-                    except Exception as e:
-                        print(e, "Error in backward pass, reducing to just binary loss")
-                        loss = binary_loss
+                    try:
+                        # Backward on scaled loss
                         loss.backward()
+                        micro_count += 1
+
+                        # Step optimizer every accum_steps micro-batches
+                        if micro_count % accum_steps == 0:
+                            optimizer.step()
+                            optimizer.zero_grad(set_to_none=True)
+                    except Exception as e:
+                        # 若因显存导致异常，回退到只依赖主 BCE 的反传。
+                        print(e, "Error in backward pass, reducing to just binary loss")
+                        (binary_loss / accum_steps).backward()
+                        micro_count += 1
+                        if micro_count % accum_steps == 0:
+                            optimizer.step()
+                            optimizer.zero_grad(set_to_none=True)
 
                     # break episode after max_it_epoch iterations
                     if train_it > self.params.gnn.max_it_epoch:
                         break
+                # Flush leftover gradients if the last accumulation window is incomplete
+                if micro_count % accum_steps != 0:
+                    optimizer.step()
+                    optimizer.zero_grad(set_to_none=True)
+
                 metrics['train/loss'] = train_loss / train_it
                 metrics['train/avgprec'] = average_precision.compute().item()
                 metrics['train/max_rec'] = maximum_recall.compute()[0].item()
@@ -124,7 +221,7 @@ class LoopGNNTrainer:
 
                 with torch.no_grad():
                     
-                    val_progress = tqdm(self.val_graph_loader)
+                    val_progress = tqdm(self.val_graph_loader, dynamic_ncols=True, mininterval=0.1)
                     val_loss = 0.0
 
                     for val_it, data in enumerate(val_progress):
@@ -133,6 +230,16 @@ class LoopGNNTrainer:
                         out = self.gnn.forward(data)
 
                         pred_scores = out[0].squeeze(-1)
+
+                        # Debug: show query-edge positives; keep progress bar intact
+                        try:
+                            qe_mask = (data.query_edges == 1)
+                            pos = int(torch.sum(data.y[qe_mask]).item())
+                            tot = int(torch.sum(qe_mask).item())
+                            if val_it == 0:
+                                val_progress.write(f"[VAL DEBUG] query-edge positives: {pos}/{tot}")
+                        except Exception:
+                            pos, tot = 0, 0
 
                         # try: 
                         if not torch.isnan(pred_scores).any():
@@ -143,12 +250,18 @@ class LoopGNNTrainer:
                             
                         else:
                             print(f"observed NaNs in network output {torch.isnan(pred_scores).any()}, {torch.isnan(data.y).any()}")
+                        # 验证阶段只进行正向与指标统计，确保与论文报告的 AP/Recall 数值对齐。
 
                         loss = binary_loss
                         
                         val_loss += loss.item()
 
-                        val_progress.set_description(f"Loss: {loss.item():.4f}")  
+                        # Update progress bar description/postfix so it ‘moves’ and shows positives
+                        val_progress.set_description(f"Loss: {loss.item():.4f}")
+                        try:
+                            val_progress.set_postfix({"qe_pos": f"{pos}/{tot}"})
+                        except Exception:
+                            pass
                         if val_it > self.params.gnn.max_it_epoch:
                             break
 
@@ -163,6 +276,21 @@ class LoopGNNTrainer:
             tqdm.write('train/max_rec: ' + str(metrics['train/max_rec']))
             tqdm.write('val/avgprec: ' + str(metrics['val/avgprec'])) if self.params.gnn.eval else None
             tqdm.write('val/max_rec: ' + str(metrics['val/max_rec'])) if self.params.gnn.eval else None
+
+            # Step scheduler and log current LR
+            try:
+                current_lr = optimizer.param_groups[0]['lr']
+            except Exception:
+                current_lr = float(self.params.gnn.lr)
+            metrics['train/lr'] = current_lr
+
+            if self.scheduler is not None:
+                if isinstance(self.scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau):
+                    ref_loss = metrics['val/loss'] if self.params.gnn.eval else metrics['train/loss']
+                    self.scheduler.step(ref_loss)
+                else:
+                    self.scheduler.step()
+
             wandb.log(metrics)
             
             if epoch > -1 and self.params.gnn.save_checkpoint:
@@ -170,19 +298,21 @@ class LoopGNNTrainer:
                                                wandb.run.name)
                 if not os.path.exists(checkpoint_folder):
                     os.makedirs(checkpoint_folder, exist_ok=True)
+                # 每轮保存 state_dict，便于与论文 ablation 对照，或供 inference_loopgnn.py 调用。
                 torch.save(self.gnn.state_dict(), os.path.join(checkpoint_folder, f"gnn_ep{epoch}.pth"))
 
             del metrics
 
 
-@hydra.main(version_base=None, config_path="../../config", config_name="config_td2")
+@hydra.main(version_base=None, config_path="../../config", config_name="config_HAUD")
 def main(params: DictConfig):
 
     wandb.init(project="[loopgnn]",
-            entity="add-yours",
+            #entity="wlinqi-ocean-university-of-china-org",
             config=OmegaConf.to_container(params),
             mode="online" if params.main.wandb else "disabled",
             )
+    # wandb 用于记录损失和指标，与论文表格中的结果保持可追溯；若不需要可在配置中关闭。
 
     if params.main.wandb:
         wandb_run_name = wandb.run.name

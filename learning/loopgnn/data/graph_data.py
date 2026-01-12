@@ -1,3 +1,53 @@
+"""
+GraphDataset 模块(用于 PyTorch Geometric 的图数据集)
+
+作用概述
+- 为 LoopGNN 构建图样本(节点=关键帧, 边=候选回环), 供 GNN 训练/推理使用。
+- 从各数据集适配器(TD2/NCLT/…)加载关键点、局部描述子与位姿; 用 VLAD 生成全局描述子;
+  通过全局相似度(VLAD)检索每个查询帧的邻域并构图; 相关大矩阵均做磁盘缓存。
+
+核心流程(初始化 → 取样)
+1) load_kp_descriptors: 从磁盘加载局部特征矩阵(形如 [N, K, D])及关键点坐标。
+2) VLAD.fit: 从 cache_dir 读取/训练聚类中心 c_centers.pt。准备 VLAD 编码器。
+3) 生成/加载 split 级别的全局描述子：{dataset}_{split}_global_descriptors.pt。
+4) 生成/加载密集 VLAD 相似度矩阵：{dataset}_{split}_dense_vlad_sim.pt。
+5) __getitem__: 对某个样本索引，按 VLAD 相似度选出 top-k 邻域，构建去自环的完全有向图，
+   打包为 PyG 的 Data 实例返回。
+
+返回的 Data 字段(每次 __getitem__ 的"一个小图")
+- node_feats: (num_nodes, K*D) 该帧的局部描述子拼接。
+- node_kps:   (num_nodes, K*2) 该帧关键点坐标拼接。
+- node_poses: (num_nodes, 16)  该帧 4x4 位姿展平。
+- edge_index: (2, E)           邻域子图内的有向边索引(相对编号 0..num_nodes-1)。
+- edge_attr:  (E, 1)           边特征, VLAD 相似度。
+- rel_poses:  (E, 16)          两帧间相对位姿(4x4 展平)。
+- y:          (E,)             边标签, 是否真回环(0/1)。
+- pot_loop_edges: (E,)         启发式潜在回环标记(跨"簇"记 1)。
+- query_edges:    (E,)         是否连接到查询节点的边(1/0)。
+
+关键配置(OmegaConf)
+- paths:      params.paths.project, params.paths.data[dataset]
+- main:       dataset(td2/nclt/RUT_RT/HAUD/HAUD1), kp_method, recompute_vlad_sim
+- preprocessing:
+  - scene_wise[split], cross_seq_loops[split]
+  - retrieval_ratio(邻域规模比例, 最多 1000)
+  - remove_vicinal_kf(训练时移除邻近帧以提升多样性)
+- preprocessing.kp[kp_method]: num_kp, desc_dim, vlad_clusters, vlad_mode, vlad_dist_mode
+
+缓存文件位置(相对 <project>/data)
+- <dataset>/<kp_method>/c_centers.pt
+- <dataset>/<kp_method>/<dataset>_<split>_global_descriptors.pt
+- <dataset>/<kp_method>/<dataset>_<split>_dense_vlad_sim.pt
+
+最简用法
+    params = OmegaConf.load("learning/config/config_td2.yaml")
+    dataset = GraphDataset(params, scenes=[...], split="train")
+    loader = torch_geometric.loader.DataLoader(dataset, batch_size=1, shuffle=True)
+    for data in loader:
+        # data 是一个 torch_geometric.data.Data(小图)
+        pass
+"""
+
 # torch.cuda.empty_cache()
 # torch.cuda.memory_summary(device=None, abbreviated=False)
 import os
@@ -31,6 +81,14 @@ class GraphDataset(torch_geometric.data.Dataset):
         self.scene_wise = self.params.preprocessing.scene_wise[self.split]
         self.kp_method = self.params.main.kp_method
         self.desc_dim = self.params.preprocessing.kp[self.kp_method].desc_dim
+        # allow remove_vicinal_kf to be bool or per-split dict
+        rvk = self.params.preprocessing.remove_vicinal_kf
+        try:
+            from omegaconf import DictConfig as _DC  # local alias to avoid top import issues
+            is_mapping = isinstance(rvk, (dict, _DC))
+        except Exception:
+            is_mapping = isinstance(rvk, dict)
+        self.remove_vicinal_kf = rvk[self.split] if is_mapping else bool(rvk)
 
         if params.main.dataset == "td2":
             self.kf_data = TD2Keyframes(self.dataset_path, 
@@ -47,13 +105,37 @@ class GraphDataset(torch_geometric.data.Dataset):
                                          scene_wise=self.scene_wise, 
                                          cross_seq_loops=self.cross_seq_loops,
                                          crop_params=params.data[params.main.dataset].crop_params)
+        elif params.main.dataset == "RUT_RT":
+            self.kf_data = TD2Keyframes(self.dataset_path, 
+                                        kp_method=self.kp_method,
+                                        split=self.split, 
+                                        seqs=self.scenes, 
+                                        cross_seq_loops=self.cross_seq_loops, 
+                                        scene_wise=self.scene_wise)
+        elif params.main.dataset == "HAUD":
+            self.kf_data = TD2Keyframes(self.dataset_path, 
+                                        kp_method=self.kp_method,
+                                        split=self.split, 
+                                        seqs=self.scenes, 
+                                        cross_seq_loops=self.cross_seq_loops, 
+                                        scene_wise=self.scene_wise)
+        elif params.main.dataset == "HAUD1":
+            self.kf_data = TD2Keyframes(self.dataset_path, 
+                                        kp_method=self.kp_method,
+                                        split=self.split, 
+                                        seqs=self.scenes, 
+                                        cross_seq_loops=self.cross_seq_loops, 
+                                        scene_wise=self.scene_wise)
+
         self.kf_data.load_kp_descriptors(os.path.join(self.params.paths.project, "data")) 
 
-        self.vlad = VLAD(num_clusters=64, 
+        # Use cluster count from config to stay consistent with cached c_centers.pt
+        self.vlad = VLAD(num_clusters=self.params.preprocessing.kp[self.kp_method].vlad_clusters, 
                          desc_dim=self.desc_dim, 
                          dist_mode=self.params.preprocessing.kp[self.kp_method].vlad_dist_mode, 
                          vlad_mode=self.params.preprocessing.kp[self.kp_method].vlad_mode, 
                          cache_dir=os.path.join(params.paths.project, "data", params.main.dataset, self.kp_method))
+        # Following LoopGNN Sec. 3.1, pre-compute VLAD similarities for top-k loop candidates.
         self.vlad.fit(train_descs=None)
         print("Loaded VLAD weights")
         
@@ -63,7 +145,16 @@ class GraphDataset(torch_geometric.data.Dataset):
             self.kf_data.load_global_descriptors(self.global_descriptor_path)
         else:
             print(f"Generating global descriptors for {self.split} set")
-            self.kf_data.add_global_descriptors(self.vlad.generate_multi(self.kf_data.kp_descriptor_matrix.to(params.main.device)), save_path=self.global_descriptor_path)
+            # 支持 scene_wise 情况：kp_descriptor_matrix 可能是按场景分的 dict，需要先按场景顺序拼接
+            desc_mat = self.kf_data.kp_descriptor_matrix
+            if isinstance(desc_mat, dict):
+                # 按 sequences 中的场景顺序拼接，确保与后续索引一致
+                desc_list = [desc_mat[i] for i in range(len(self.kf_data.sequences))]
+                flat_desc = torch.cat(desc_list, dim=0).to(params.main.device)
+            else:
+                flat_desc = desc_mat.to(params.main.device)
+            global_desc = self.vlad.generate_multi(flat_desc)
+            self.kf_data.add_global_descriptors(global_desc, save_path=self.global_descriptor_path)
         
         self.global_edge_registry = {}
         
@@ -83,16 +174,19 @@ class GraphDataset(torch_geometric.data.Dataset):
             if not self.scene_wise:
                 print("Extracting dense VLAD similarities per scene. This might take a little, but gets cached for later use.")
                 self.dense_vlad_sim = np.zeros((len(self.kf_data.keyframes), len(self.kf_data.keyframes)))
-                for i in tqdm.tqdm(range(len(self.kf_data.keyframes)), total=len(self.kf_data.keyframes), desc="Sampling neighborhoods"):
+                total_kf = len(self.kf_data.keyframes)
+                # request only the top-k neighbors according to retrieval_ratio (GPU k-select cap handled in utility)
+                topk_req = max(1, int(np.ceil(self.params.preprocessing.retrieval_ratio * total_kf)))
+                for i in tqdm.tqdm(range(total_kf), total=total_kf, desc="Sampling neighborhoods"):
                     dist, idcs = compute_cosine_sim(qu=self.kf_data.global_desc[i],
                                             db=self.kf_data.global_desc,
-                                            norm_descs=True)
+                                            norm_descs=True, use_gpu=torch.cuda.is_available(), k=topk_req)
                     self.dense_vlad_sim[i, idcs] = dist
                     # self.dense_vlad_sim[idcs, i] = dist
                     
                     # remove immediate neighbors to focus on more diverse correspondences
-                    if self.split == "train" and self.params.preprocessing.remove_vicinal_kf:
-                        self.dense_vlad_sim[i, i-10:i+10] = 0.0
+                    if self.remove_vicinal_kf:
+                        self.dense_vlad_sim[i, i-40:i+40] = 0.0
                     self.evaluated_kf_idcs.append(i)
             
                 torch.save(torch.from_numpy(self.dense_vlad_sim), vlad_sim_path)
@@ -107,15 +201,17 @@ class GraphDataset(torch_geometric.data.Dataset):
                     scene_global_desc = self.kf_data.global_desc[0+scene_idx_offset:scene_len+scene_idx_offset]
                     assert scene_global_desc.shape[0] == scene_len, "Scene global desc shape mismatch length of scene"
 
+                    # per-scene top-k according to retrieval_ratio
+                    topk_req_scene = max(1, int(np.ceil(self.params.preprocessing.retrieval_ratio * scene_len)))
                     for i in tqdm.tqdm(range(scene_len), total=scene_len, desc="Sampling neighborhoods"):
                         dist, idcs = compute_cosine_sim(qu=scene_global_desc[i],
                                                 db=scene_global_desc,
-                                                norm_descs=True)
+                                                norm_descs=True, use_gpu=torch.cuda.is_available(), k=topk_req_scene)
                         self.dense_vlad_sim[i+scene_idx_offset, idcs+scene_idx_offset] = dist
                         
                         # remove immediate neighbors to focus on more diverse correspondences
-                        if self.split == "train" and self.params.preprocessing.remove_vicinal_kf:
-                            self.dense_vlad_sim[i+scene_idx_offset, i-10+scene_idx_offset:i+10+scene_idx_offset] = 0.0
+                        if self.remove_vicinal_kf:
+                            self.dense_vlad_sim[i+scene_idx_offset, i-40+scene_idx_offset:i+40+scene_idx_offset] = 0.0
                         self.evaluated_kf_idcs.append(i+scene_idx_offset)
                 
                 torch.save(torch.from_numpy(self.dense_vlad_sim), vlad_sim_path)
@@ -156,6 +252,8 @@ class GraphDataset(torch_geometric.data.Dataset):
             topk = min(int(self.params.preprocessing.retrieval_ratio * len(self.kf_data.keyframes)), 1000)
             scene_idx = self.kf_data.sample2scene[idx]
             scene_filter = self.kf_data.sample2scene == scene_idx if not self.cross_seq_loops else np.ones(len(self.kf_data.keyframes), dtype=bool)
+            # Reproduces the candidate mining strategy from LoopGNN Sec. 3.1 by retrieving
+            # high-similarity frames before constructing the interaction graph.
             neighborhood_ind = np.argpartition(self.dense_vlad_sim[idx, scene_filter], topk)[-topk:]
 
             # if not considering cross-seq edges, translate indices based on scene-wise offsets

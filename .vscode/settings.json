@@ -2,5 +2,10 @@
     "ros.distro": "humble",
     "python-envs.defaultEnvManager": "ms-python.python:conda",
     "python-envs.defaultPackageManager": "ms-python.python:conda",
-    "python-envs.pythonProjects": []
+    "python-envs.pythonProjects": [],
+    "git.ignoreLimitWarning": true,
+    "python.analysis.extraPaths": [
+        "./imm",
+        "./imm/matching/third_party/accelerated_features"
+    ]
 }

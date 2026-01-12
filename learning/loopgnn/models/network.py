@@ -13,9 +13,22 @@ from torch_geometric.nn.conv import (GATConv, GATv2Conv, GENConv,
 from torch_scatter import gather_csr, scatter, segment_csr
 from torch_sparse import SparseTensor
 
+# 定义 LoopGNN 主干中涉及的多种图神经网络层与辅助模块。
+# 本文件主要完成以下任务：
+# 1. 提供若干图神经网络（GNN）层的封装（TripletGCN、GAT、GENConv、TransformerConv）；
+# 2. 构建 LoopGNN 主模型，将全局 NetVLAD 特征与图结构信息结合；
+# 3. 通过边分类器输出候选回环的置信度。
+# 初学者在阅读时可重点关注数据张量的形状变化，以及图神经网络的消息传递机制。
+
 
 def build_mlp(dim_list, activation='relu', do_bn=False,
               dropout=0, on_last=False):
+    # 按给定维度构造 MLP，用于节点或边特征映射。
+    # dim_list：包含每层输入输出维度的整数列表，例如 [64, 128, 256]。
+    # activation：隐藏层使用的激活函数，默认为 ReLU。
+    # do_bn：是否在每个线性层后添加 BatchNorm，有助于稳定训练。
+    # dropout：dropout 概率，>0 时会在各层间插入 Dropout。
+    # on_last：是否在最后一层仍应用激活/BN；有些场景需要保留非线性。
     layers = []
     for i in range(len(dim_list) - 1):
         dim_in, dim_out = dim_list[i], dim_list[i + 1]
@@ -39,6 +52,8 @@ class TripletGCN(MessagePassing):
         # print('============================')
         # print('aggr:',aggr)
         # print('============================')
+        # TripletGCN 继承自 torch_geometric 的 MessagePassing，实现自定义的消息传播逻辑。
+        # 它通过“节点A-边-节点B”三元组合来更新节点和边的特征。
         self.node_feat_dim = node_feat_dim
         self.edge_feat_dim = edge_feat_dim
         self.hidden_feat_dim = hidden_feat_dim
@@ -52,23 +67,35 @@ class TripletGCN(MessagePassing):
         pass
 
     def forward(self, x, edge_feat, edge_index):
+        # x: [节点数, 节点特征维度]
+        # edge_feat: [边数, 边特征维度]
+        # edge_index: [2, 边数]，存储每条边的起始节点和目标节点索引
+        # propagate 会调用 message -> aggregate -> update（三部曲），此处 update 使用默认实现（直接返回 message 输出）。
         gcn_x, gcn_e = self.propagate(edge_index,x=x, edge_feature=edge_feat)
+        # 将原始节点特征与 GNN 输出相加，形成残差连接，帮助稳定训练。
         gcn_x = x + self.nn2(gcn_x)
         return gcn_x, gcn_e
 
     def message(self, x_i, x_j, edge_feature):
+        # message 阶段对每条边进行处理：
+        # x_i 表示目标节点特征，x_j 表示源节点特征（与 edge_index 配套），edge_feature 为边特征。
+        # 首先将两端节点与边特征拼接，然后送入 nn1 得到更丰富的表征。
         x = torch.cat([x_i, edge_feature, x_j], dim=1)
         x = self.nn1(x)  # .view(b,-1)
         x =  self.dropout(x)
         new_x_i = x[:, :self.hidden_feat_dim]
         new_e = x[:, self.hidden_feat_dim:(self.hidden_feat_dim+self.edge_feat_dim)]
         new_x_j = x[:, (self.hidden_feat_dim+self.edge_feat_dim):]
+        # 将两个节点更新量求和以实现双向信息融合
         x = new_x_i+new_x_j
         return [x, new_e]
 
     def aggregate(self, x: Tensor, index: Tensor,
                   ptr: Optional[Tensor] = None,
                   dim_size: Optional[int] = None) -> Tensor:
+        # aggregate 负责将 message 阶段返回的列表按节点聚合。
+        # x[0] 对应节点消息，通过 scatter 在节点维度上执行求均值/求和（由 aggr 控制）。
+        # x[1]（边特征）不需要聚合，直接原样返回。
         x[0] = scatter(x[0], index, dim=self.node_dim,
                        dim_size=dim_size, reduce=self.aggr)
         return x
@@ -86,6 +113,9 @@ class TripletGCNModel(torch.nn.Module):
             self.gconvs.append(TripletGCN(**kwargs))
 
     def forward(self, node_feature, edge_feature, edges_indices):
+        # 逐层堆叠 TripletGCN，用 ReLU 激若启用 GNN，多轮消息传递后边特征已被压缩
+        # node_feature: [节点数, 节点维度]；edge_feature: [边数, 边维度]
+        # edges_indices: [2, 边数]
         for i in range(self.num_layers):
             node_feature, edge_feature = self.gconvs[i](
                 node_feature, edge_feature, edges_indices)
@@ -98,6 +128,8 @@ class TripletGCNModel(torch.nn.Module):
 class GAT(torch.nn.Module):
     def __init__(self, num_layers, dropout, **kwargs):
         super(GAT, self).__init__()
+        # 图注意力网络封装：使用 torch_geometric.nn.GATConv。
+        # kwargs 通常包含 in_channels/out_channels/heads 等超参数。
         self.num_layers = num_layers
         self.dropout = dropout
         self.gconvs = torch.nn.ModuleList()
@@ -106,6 +138,8 @@ class GAT(torch.nn.Module):
             self.gconvs.append(GATConv(**kwargs))
 
     def forward(self, x, edge_index):
+        # 多层级联：每层使用 ELU 激活并在训练阶段施加 Dropout。
+        # x: [节点数, 节点特征维度]；edge_index: [2, 边数]
         for i in range(self.num_layers):
             x = F.elu(self.gconvs[i](x, edge_index))
             x = F.dropout(x, p=self.dropout, training=self.training)
@@ -114,6 +148,7 @@ class GAT(torch.nn.Module):
 class GenConv(torch.nn.Module):
     def __init__(self, num_layers, dropout, **kwargs):
         super(GenConv, self).__init__()
+        # GENConv 是 DeepGCN 提出的广义卷积操作，适合捕捉复杂图结构。
         self.num_layers = num_layers
         self.dropout = dropout
         self.gconvs = torch.nn.ModuleList()
@@ -139,6 +174,7 @@ class TransConv(torch.nn.Module):
             self.gconvs.append(TransformerConv(**kwargs))
 
     def forward(self, x, edge_index):
+        # TransformerConv 将自注意力引入图卷积，适合处理长程依赖。
         for i in range(self.num_layers):
             x = F.elu(self.gconvs[i](x, edge_index))
             x = F.dropout(x, p=self.dropout, training=self.training)
@@ -160,27 +196,42 @@ class LoopGNN(nn.Module):
         super().__init__()
 
         self.params = params
+        # LoopGNN 结构拆解：
+        # - Global branch: 使用 NetVLADLoupe 将关键点描述子压缩为场景级 token；
+        # - Local branch: 使用 GAT 等图卷积在候选回环图上聚合上下文；
+        # - Fusion & classifier: 将节点与边特征融合，输出回环概率。
+        # 该实现与论文 Fig.2 / Sec.3.2 的模块命名一一对应，方便对照阅读。
+        # Implements the LoopGNN dual-branch embedding pipeline (global VLAD + local GNN)
+        # described in Sec. 3.2 of the LoopGNN paper.
         self.depth = params.gnn.depth
         self.node_feat_dim = params.gnn.node_feat_dim
+        # 相机内参矩阵 K，后续可用于几何约束若启用 GNN，多轮消息传递后边特征已被压缩h.Tensor。
         self.K = torch.tensor(params.data[params.main.dataset].intrinsics).reshape(3,3)
         self.kp_method = params.main.kp_method
         self.num_kp = params.preprocessing.kp[self.kp_method].num_kp
         self.desc_dim = params.preprocessing.kp[self.kp_method].desc_dim
         
-
+        # NetVLADLoupe 将每个节点的局部描述子集合压缩成定长的全局特征向量。
+        # feature_size: 单个描述子的维度；cluster_size: 聚类中心数量；。output_dim: 输出维度
+        # 这里的输出维度设置为 num_kp * 2，对应论文中全局 token 的大小。
         self.netvlad_layer = NetVLADLoupe(feature_size=self.desc_dim, 
                                            cluster_size=params.gnn.netvlad.dim,
                                            output_dim=self.num_kp * 2,
                                            add_norm=False,
                                            )    
     
+        # node_encoder 将 NetVLAD 输出映射到 GNN 节点特征维度。
+        # 结构为两层线性层，中间夹 ReLU；也可以理解为降维和非线性变换。
         self.node_encoder = nn.Sequential(
             nn.Linear(self.num_kp * 2, int(self.num_kp * 2/2)),
             nn.ReLU(),
+            #这行 nn.Linear(...) 就把关键点平铺后的向量映射到 GNN 所需的 node_feat_dim，作为节点特征的一部分。
+            #所以它的意思是“用一个全连接层把关键点坐标展开的向量投影到节点特征维度”。
             nn.Linear(int(self.num_kp * 2/2), params.gnn.node_feat_dim)
         )
 
         if self.depth == 0:
+            # 当 GNN 深度为 0 时，仅使用节点特征和原始边特征直接分类，因此 edge_classifier 需要接收拼接后的高维输入。
             self.edge_classifier = nn.Sequential(
                 nn.Linear(int(params.gnn.node_feat_dim * 2 + params.gnn.edge_feat_dim), int(params.gnn.node_feat_dim * 2)),
                 nn.ReLU(inplace=True),
@@ -198,6 +249,7 @@ class LoopGNN(nn.Module):
                 nn.Sigmoid()
             )
         elif self.depth > 0:
+            # 若启用 GNN，多轮消息传递后边特征已被压缩，下游分类器可以更轻量。
             self.edge_classifier = nn.Sequential(
                 nn.Linear(params.gnn.edge_feat_dim, 16),
                 nn.ReLU(inplace=True),
@@ -205,6 +257,8 @@ class LoopGNN(nn.Module):
                 nn.Sigmoid()
             )
 
+        # edge_encoder 将输入的几何/语义边特征（通常是一维距离或相似度）映射到更高维空间，
+        # 以便在后续与节点特征进行融合。
         self.edge_encoder = nn.Sequential(
             nn.Linear(1, 8),
             nn.ReLU(),
@@ -268,22 +322,33 @@ class LoopGNN(nn.Module):
 
         # reshape node_feats and feed through netvlad layer
         node_kp = node_kp.reshape(-1, self.num_kp, 2)
+        # node_feats 原始形状通常为 [节点数, num_kp * desc_dim]，先 reshape 成 [节点数, num_kp, desc_dim]
+        # torch.nan_to_num 用于将 NaN 填充为 0，避免无效关键点影响聚合。
         node_feats = torch.nan_to_num(node_feats.reshape(-1, self.num_kp, self.desc_dim), nan=0.0)
         
         # input_feats = node_feats + self.kp_encoder(node_kp)
+        # NetVLAD condenses local descriptors into the global scene tokens (LoopGNN Sec. 3.2.1).
+        # 先通过 NetVLADLoupe 聚合关键点描述子，得到全局特征 vlad_node_feats，形状约为 [节点数, num_kp*2]。
         vlad_node_feats = self.netvlad_layer.forward(node_feats)
+        # node_encoder 将全局特征映射到 GNN 节点表示空间，得到 x（节点嵌入）。
         x = self.node_encoder(vlad_node_feats)
 
         # initial_x = copy.copy(x)
+        # edge_encoder 处理原始边特征（例如图像间姿态差等），输出维度为 params.gnn.edge_feat_dim。
         edge_feats = self.edge_encoder(edge_attr)
 
         if self.depth > 0:
-            # x, edge_feats = self.gconv_net.forward(node_feature=x, edge_feature=edge_feats, edges_indices=edge_index)
+            # Aggregates relational evidence across candidate loops (LoopGNN Sec. 3.2.2).
+            # 当 depth > 0，说明我们希望通过 GAT 聚合相邻节点的信息，以捕捉候选回环之间的上下文关系。
             x = self.gatconv_net.forward(x, edge_index)
+            # 将更新后的节点特征与当前边特征拼接，再压缩到 edge_feat_dim，得到 refined edge feature。
             edge_feats = self.downproject_edges.forward(torch.cat([x[edge_index[0]], x[edge_index[1]], edge_feats], dim=1))
         else:
+            # 无 GNN 时直接拼接两端节点嵌入与边特征。
             edge_feats = torch.cat([x[edge_index[0]], x[edge_index[1]], edge_feats], dim=1)
 
+        # 利用融合后的边特征预测回环概率
+        # edge_classifier 输出形状为 [边数, 1]，范围在 (0,1)，表示候选回环的置信度。
         edge_scores = self.edge_classifier(edge_feats)
         
         return [edge_scores]

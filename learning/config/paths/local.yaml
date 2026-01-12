@@ -1,5 +1,17 @@
-project: /path/to/base-repo/
-checkpoints: /path/to/base-repo/learning/loopgnn/checkpoints
+# project: /path/to/base-repo/
+# checkpoints: /path/to/base-repo/learning/loopgnn/checkpoints
+# data:
+#   td2: /data/td2/keyframes/
+#   #td2: /home/wxm/loopgnn/database/
+#   nclt: /data/nclt/
+project: /home/wxm/Loopgnn/
+checkpoints: /home/wxm/Loopgnn/learning/loopgnn/checkpoints
 data:
-  td2: /data/td2/keyframes/
+  #td2: /data/td2/keyframes/
+  #td2: /home/wxm/loopgnn/database/keyframes/
+  td2: /home/wxm/Loopgnn/data/td2
   nclt: /data/nclt/
+  RUT_RT: /home/wxm/Loopgnn/data/RUT_RT
+  HAUD: /home/wxm/Loopgnn/data/HAUD
+  HAUD1: /home/wxm/Loopgnn/data/HAUD1
+

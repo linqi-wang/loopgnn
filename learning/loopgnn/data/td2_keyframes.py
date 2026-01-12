@@ -41,7 +41,7 @@ class TD2Keyframes(Dataset):
     :keyframes: list of tuples containing the paths to the left image, predicted pose, and ground truth pose files
     """
 
-    def __init__(self, folder: str, mode: str = "multi", kp_method: str = None, split: str = "train", dist_thresh: float = 4.0, angle_thresh: float = 30*np.pi/180, seqs: List[str] = [], cross_seq_loops: bool = False, scene_wise: bool = True) -> None:
+    def __init__(self, folder: str, mode: str = "multi", kp_method: str = None, split: str = "train", dist_thresh: float = 1, angle_thresh: float = 10*np.pi/180, seqs: List[str] = [], cross_seq_loops: bool = False, scene_wise: bool = True) -> None:
         """
         Args:
             folder (str): The folder containing the dataset.
@@ -75,10 +75,17 @@ class TD2Keyframes(Dataset):
             self.keyframes = dict()
             for scene_idx, scene in enumerate(self.sequences):
                 self.keyframes[scene_idx] = self._gather_single_scene([scene])
+            # robust count: sum per-scene should equal unique files in left_image_files
+            per_scene_sum = int(np.sum([len(self.keyframes[k]) for k in range(len(self.keyframes))]))
+            unique_files = len(self.left_image_files)
+            if per_scene_sum != unique_files:
+                print(f"[warn] Sum of per-scene keyframes ({per_scene_sum}) != unique files ({unique_files}). Using unique files.")
+                self.num_keyframes = unique_files
+            else:
+                self.num_keyframes = per_scene_sum
         else:
             self.keyframes = self._gather_all_data()
-
-        self.num_keyframes = len(self.keyframes) if not self.scene_wise else np.sum([len(self.keyframes[k]) for k in range(len(self.keyframes))])
+            self.num_keyframes = len(self.keyframes)
         print("---------------------------------------------")
         print(f"{split.capitalize()} sequence data loaded with {self.num_keyframes} keyframes:")
         self.global_desc = None
@@ -102,30 +109,56 @@ class TD2Keyframes(Dataset):
         
         print("\n".join([f"  {seq}" for seq in self.sequences]))
         # print(f"Identified {len(self.gt_loops)} ground truth loop closures.")
+        # print("left_image_files:", self.left_image_files)
+        # print("gt_pose_files:", self.gt_pose_files)
+        # print("abs_gt_pose_files:", self.abs_gt_pose_files)
+        # print("len(left_image_files):", len(self.left_image_files))
+        # print("len(gt_pose_files):", len(self.gt_pose_files))
+        # print("len(abs_gt_pose_files):", len(self.abs_gt_pose_files))
         
 
     def _gather_all_data(self) -> List[Dict[str, Any]]:
         """
         Gather all the data from the given folder.
         """
+        base_folder = self.folder
+        split_subdir = os.path.join(self.folder, self.split)
+        if os.path.isdir(split_subdir):
+            base_folder = split_subdir
+
         if self.mode == "single":
-            self.left_image_files = glob.glob(os.path.join(self.folder, "*_image_left_color.png"))
-            self.pred_pose_files = glob.glob(os.path.join(self.folder, "*_ov_msckf_pose.npy")) if self.load_pred_poses else None
-            self.gt_pose_files = glob.glob(os.path.join(self.folder, "*_gt_pose.npy"))
-            self.abs_gt_pose_files = glob.glob(os.path.join(self.folder, "*_gt_abs_pose.npy"))
+            #self.left_image_files = glob.glob(os.path.join(base_folder, "*_image_left_color.png"))
+            self.left_image_files = glob.glob(os.path.join(base_folder, "*_cam0.png"))
+            self.pred_pose_files = glob.glob(os.path.join(base_folder, "*_ov_msckf_pose.npy")) if self.load_pred_poses else None
+            self.gt_pose_files = glob.glob(os.path.join(base_folder, "*_gt_pose.npy"))
+            self.abs_gt_pose_files = glob.glob(os.path.join(base_folder, "*_gt_abs_pose.npy"))
         
         elif self.mode == "multi":
-            self.left_image_files = glob.glob(os.path.join(self.folder, "*/*_image_left_color.png"))
-            self.pred_pose_files = glob.glob(os.path.join(self.folder, "*/*_ov_msckf_pose.npy")) if self.load_pred_poses else None
-            self.gt_pose_files = glob.glob(os.path.join(self.folder, "*/*_gt_pose.npy"))
-            self.abs_gt_pose_files = glob.glob(os.path.join(self.folder, "*/*_gt_abs_pose.npy"))
+            #self.left_image_files = glob.glob(os.path.join(base_folder, "*/*_image_left_color.png"))
+            self.left_image_files = glob.glob(os.path.join(base_folder, "*/*_cam0.png"))
+            self.pred_pose_files = glob.glob(os.path.join(base_folder, "*/*_ov_msckf_pose.npy")) if self.load_pred_poses else None
+            self.gt_pose_files = glob.glob(os.path.join(base_folder, "*/*_gt_pose.npy"))
+            self.abs_gt_pose_files = glob.glob(os.path.join(base_folder, "*/*_gt_abs_pose.npy"))
 
-        # remove all entries that do not contain any specified sequence name
-        self.left_image_files = [f for f in self.left_image_files if any([seq in f for seq in self.sequences])]
-        self.pred_pose_files = [f for f in self.pred_pose_files if any([seq in f for seq in self.sequences])] if self.load_pred_poses else None
-        self.gt_pose_files = [f for f in self.gt_pose_files if any([seq in f for seq in self.sequences])]
-        self.abs_gt_pose_files = [f for f in self.abs_gt_pose_files if any([seq in f for seq in self.sequences])]
+        # Keep only files whose parent directory name exactly matches one of the requested sequences
+        def _parent_dir_name(p: str) -> str:
+            return os.path.basename(os.path.dirname(p))
 
+        seq_set = set([str(s) for s in self.sequences])
+        self.left_image_files = [f for f in self.left_image_files if _parent_dir_name(f) in seq_set]
+        self.pred_pose_files = [f for f in self.pred_pose_files if _parent_dir_name(f) in seq_set] if self.load_pred_poses else None
+        self.gt_pose_files = [f for f in self.gt_pose_files if _parent_dir_name(f) in seq_set]
+        self.abs_gt_pose_files = [f for f in self.abs_gt_pose_files if _parent_dir_name(f) in seq_set]
+
+        print("len(left_image_files):", len(self.left_image_files))
+        print("len(gt_pose_files):", len(self.gt_pose_files))
+        print("len(abs_gt_pose_files):", len(self.abs_gt_pose_files))
+        if len(self.left_image_files) > 0:
+            print("Sample left_image_files:", self.left_image_files[:3])
+        if len(self.gt_pose_files) > 0:
+            print("Sample gt_pose_files:", self.gt_pose_files[:3])
+        if len(self.abs_gt_pose_files) > 0:
+            print("Sample abs_gt_pose_files:", self.abs_gt_pose_files[:3])
         assert len(self.left_image_files) == len(self.gt_pose_files) == len(self.abs_gt_pose_files) and len(self.left_image_files) > 0, f"Number of files is either zero or uneven"
 
         # sort the data list
@@ -134,7 +167,8 @@ class TD2Keyframes(Dataset):
         self.gt_pose_files.sort()
         self.abs_gt_pose_files.sort()
 
-        self.sample2scene = np.array([self.scene2id[f.split("/")[-2]] for f in self.left_image_files])
+        self.sample2scene = np.array([self.scene2id[f.split("/")[-2]] for f in self.left_image_files]) 
+        #序列映射: sample2scene、scene_idx_offsets 用于在“全局索引”和“场景内索引”间转换
         self.scene_idx_offsets = [0] + [x + 1 for x in np.diff(self.sample2scene).nonzero()[0].tolist()] # diff takes the index "before" the diff
 
         if self.load_pred_poses:
@@ -143,14 +177,23 @@ class TD2Keyframes(Dataset):
             return [{"left_image": im, "gt_pose": gt, "abs_gt_pose": abs_gt} for im, gt, abs_gt in zip(self.left_image_files, self.gt_pose_files, self.abs_gt_pose_files)]
         
 
-    def _gather_single_scene(self, seq: str) -> List[Dict[str, Any]]:
+    def _gather_single_scene(self, seq: str | List[str]) -> List[Dict[str, Any]]:
         """
         Gather all the data of just a single scene.
         """
-        left_image_files = [f for f in self.left_image_files if any([seq in f for seq in seq])]
-        pred_pose_files = [f for f in self.pred_pose_files if any([seq in f for seq in seq])] if self.load_pred_poses else None
-        gt_pose_files = [f for f in self.gt_pose_files if any([seq in f for seq in seq])]
-        abs_gt_pose_files = [f for f in self.abs_gt_pose_files if any([seq in f for seq in seq])]
+        # Accept a single scene name or a list with one item
+        if isinstance(seq, list):
+            targets = set([str(s) for s in seq])
+        else:
+            targets = {str(seq)}
+
+        def _parent_dir_name(p: str) -> str:
+            return os.path.basename(os.path.dirname(p))
+
+        left_image_files = [f for f in self.left_image_files if _parent_dir_name(f) in targets]
+        pred_pose_files = [f for f in self.pred_pose_files if _parent_dir_name(f) in targets] if self.load_pred_poses else None
+        gt_pose_files = [f for f in self.gt_pose_files if _parent_dir_name(f) in targets]
+        abs_gt_pose_files = [f for f in self.abs_gt_pose_files if _parent_dir_name(f) in targets]
 
         assert len(left_image_files) == len(gt_pose_files) == len(abs_gt_pose_files) and len(left_image_files) > 0, f"Number of files is either zero or uneven"
 
@@ -176,7 +219,11 @@ class TD2Keyframes(Dataset):
 
         if self.scene_wise:
             for scene_idx, scene in tqdm.tqdm(enumerate(self.sequences), total=len(self.sequences), desc="Evaluating loops"):
-                gt_poses = [np.load(pose) for pose in self.abs_gt_pose_files if scene in pose]
+                # Select poses strictly belonging to this scene by parent folder name
+                def _parent_dir_name(p: str) -> str:
+                    return os.path.basename(os.path.dirname(p))
+                scene_pose_files = [pose for pose in self.abs_gt_pose_files if _parent_dir_name(pose) == str(scene)]
+                gt_poses = [np.load(pose) for pose in scene_pose_files]
 
                 gt_pos = np.array([pose[:3, 3] for pose in gt_poses])
                 gt_ori = np.array([pose[:3, :3] for pose in gt_poses])
@@ -197,7 +244,10 @@ class TD2Keyframes(Dataset):
         else:
             for scene, idx_offset in tqdm.tqdm(zip(self.sequences, self.scene_idx_offsets), total=len(self.sequences), desc="Evaluating loops"):
 
-                gt_poses = [np.load(pose) for pose in self.abs_gt_pose_files if scene in pose]
+                def _parent_dir_name(p: str) -> str:
+                    return os.path.basename(os.path.dirname(p))
+                scene_pose_files = [pose for pose in self.abs_gt_pose_files if _parent_dir_name(pose) == str(scene)]
+                gt_poses = [np.load(pose) for pose in scene_pose_files]
 
                 gt_pos = np.array([pose[:3, 3] for pose in gt_poses])
                 gt_ori = np.array([pose[:3, :3] for pose in gt_poses])
@@ -280,51 +330,57 @@ class TD2Keyframes(Dataset):
         """
         assert self.kp_method is not None, "Keypoint type must be specified."
 
-        save_path = f"data/{self.dataset}/{self.kp_method}/{self.split}/"
+        save_path = os.path.join("data", self.dataset, self.kp_method, self.split)
         os.makedirs(save_path, exist_ok=True)
 
-        if os.path.exists(save_path) and not recompute:
+        cache_ready = all(
+            os.path.exists(os.path.join(save_path, f"{scene}_descriptors.pt"))
+            and os.path.exists(os.path.join(save_path, f"{scene}_kp.pt"))
+            for scene in self.sequences
+        )
+
+        if cache_ready and not recompute:
             print(f"Loading {self.split} descriptors from disk")
             self.desc_matrices, self.kp_matrices = list(), list()
             for scene in self.sequences:
-                self.desc_matrices.append(torch.load(f"{save_path}/{scene}_descriptors.pt", weights_only=True))
-                self.kp_matrices.append(torch.load(f"{save_path}/{scene}_kp.pt", weights_only=True))
+                self.desc_matrices.append(torch.load(os.path.join(save_path, f"{scene}_descriptors.pt"), weights_only=True))
+                self.kp_matrices.append(torch.load(os.path.join(save_path, f"{scene}_kp.pt"), weights_only=True))
             self.kp_descriptor_matrix = torch.cat(self.desc_matrices).to(device)
             self.kp_matrix = torch.cat(self.kp_matrices).to(device)
         else:    
             for scene in self.sequences:
                 results = []
-                num_keyframes = len(self.keyframes) if not self.scene_wise else np.sum([len(self.keyframes[k]) for k in range(len(self.keyframes))])
-                for i in tqdm.tqdm(range(num_keyframes), total=num_keyframes, desc=f"Extracting {self.split}/{self.kp_method}/{scene} descriptors"):
-                    if self.left_image_files[i].split("/")[-2] == scene:
-                        img = extractor.load_image(self.left_image_files[i], cut_below=464, resize=img_size)
-                        result = list(extractor.forward(img))
-                        # fill up the num_kp rows with nans if less than num_kp keypoints are detected, or delete more than 2048 rows
-                        if result[1].shape[0] < num_kp:
-                            result[0] = torch.cat([result[0].to(device), torch.full((num_kp - result[0].shape[0], 2), float('nan')).to(device)]) # adding nans to kps
-                            result[1] = torch.cat([result[1].to(device), torch.full((num_kp - result[1].shape[0], result[1].shape[1]), float('nan')).to(device)]) # adding nans to descs
-                            assert result[0].shape[0] == num_kp and result[1].shape[0] == num_kp, f"Keypoints and descriptors do not match num_kp."
-                        elif result[1].shape[0] > num_kp:
-                            result[0] = result[0][:num_kp].to(device)
-                            result[1] = result[1][:num_kp].to(device)
-                        else:
-                            result[0] = result[0].to(device)
-                            result[1] = result[1].to(device)
-                        results.append(result)
+                # Only iterate indices for the current scene
+                scene_indices = [i for i, f in enumerate(self.left_image_files) if f.split("/")[-2] == scene]
+                for local_i in tqdm.tqdm(range(len(scene_indices)), total=len(scene_indices), desc=f"Extracting {self.split}/{self.kp_method}/{scene} descriptors"):
+                    idx = scene_indices[local_i]
+                    # 关闭下方清零：不再传 cut_below，统一交由各提取器默认（None）
+                    img = extractor.load_image(self.left_image_files[idx], resize=img_size)
+                    result = list(extractor.forward(img))
+                    # fill up the num_kp rows with nans if less than num_kp keypoints are detected, or delete more than 2048 rows
+                    if result[1].shape[0] < num_kp:
+                        result[0] = torch.cat([result[0].to(device), torch.full((num_kp - result[0].shape[0], 2), float('nan')).to(device)]) # adding nans to kps
+                        result[1] = torch.cat([result[1].to(device), torch.full((num_kp - result[1].shape[0], result[1].shape[1]), float('nan')).to(device)]) # adding nans to descs
+                        assert result[0].shape[0] == num_kp and result[1].shape[0] == num_kp, f"Keypoints and descriptors do not match num_kp."
+                    elif result[1].shape[0] > num_kp:
+                        result[0] = result[0][:num_kp].to(device)
+                        result[1] = result[1][:num_kp].to(device)
                     else:
-                        continue
+                        result[0] = result[0].to(device)
+                        result[1] = result[1].to(device)
+                    results.append(result)
                 self.scene_descriptor_matrix = torch.stack([results[i][1].cpu() for i in range(len(results))])
                 self.scene_kp_matrix = torch.stack([results[i][0].cpu() for i in range(len(results))])
-                torch.save(self.scene_descriptor_matrix.cpu(), f"{save_path}/{scene}_descriptors.pt")
-                torch.save(self.scene_kp_matrix.cpu(), f"{save_path}/{scene}_kp.pt")
+                torch.save(self.scene_descriptor_matrix.cpu(), os.path.join(save_path, f"{scene}_descriptors.pt"))
+                torch.save(self.scene_kp_matrix.cpu(), os.path.join(save_path, f"{scene}_kp.pt"))
                 del self.scene_descriptor_matrix, self.scene_kp_matrix
                 del results
 
             # Directly load from disk again to check for usability
             self.desc_matrices, self.kp_matrices = list(), list()
             for scene in self.sequences:
-                self.desc_matrices.append(torch.load(f"{save_path}/{scene}_descriptors.pt", weights_only=True))
-                self.kp_matrices.append(torch.load(f"{save_path}/{scene}_kp.pt", weights_only=True))
+                self.desc_matrices.append(torch.load(os.path.join(save_path, f"{scene}_descriptors.pt"), weights_only=True))
+                self.kp_matrices.append(torch.load(os.path.join(save_path, f"{scene}_kp.pt"), weights_only=True))
             self.kp_descriptor_matrix = torch.cat(self.desc_matrices).to(device)
             self.kp_matrix = torch.cat(self.kp_matrices).to(device)
                 
@@ -437,7 +493,8 @@ class TD2Keyframes(Dataset):
             raise ValueError("Input must be either an integer or a tuple of integers.")
         
     def add_global_descriptors(self, global_descriptors: torch.Tensor | None, save_path: str = None) -> None:
-        assert global_descriptors.shape[0] == len(self.keyframes), "Number of global descriptors does not match number of keyframes."
+        expected = self.num_keyframes
+        assert global_descriptors.shape[0] == expected, "Number of global descriptors does not match number of keyframes."
         self.global_desc = global_descriptors
         if save_path is not None:
             # np.save(save_path, global_descriptors.cpu().numpy())
@@ -452,6 +509,20 @@ class TD2Keyframes(Dataset):
 
 
 if __name__ == "__main__":
-    folder = "/data/td2/keyframes/"
-    name = "2023-11-14-14-34-53_gupta"
-    track = TD2Keyframes(folder, name)
+    #folder = "/home/wxm/Loopgnn/data/td2/train/"
+    folder = "/home/wxm/Loopgnn/data/RUT_RT/train/"
+    print("folder:", folder)
+    seqs = [d for d in os.listdir(folder) if os.path.isdir(os.path.join(folder, d))]
+    print("seqs:", seqs)
+    for seq in seqs:
+        img_files = glob.glob(os.path.join(folder, seq, "*_cam0.png"))
+        gt_files = glob.glob(os.path.join(folder, seq, "*_gt_pose.npy"))
+        abs_gt_files = glob.glob(os.path.join(folder, seq, "*_gt_abs_pose.npy"))
+        print(f"{seq}: images={len(img_files)}, gt_pose={len(gt_files)}, abs_gt_pose={len(abs_gt_files)}")
+        for f in img_files:
+            print("  image:", f)
+        for f in gt_files:
+            print("  gt_pose:", f)
+        for f in abs_gt_files:
+            print("  abs_gt_pose:", f)
+    track = TD2Keyframes(folder, mode="multi", seqs=seqs)

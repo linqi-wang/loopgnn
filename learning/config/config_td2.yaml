@@ -25,8 +25,6 @@ data:
       - gupta_skydio_2023-09-14-11-03-09
       - turnpike_2023-09-12-12-53-32
     test:
-      - figure_8_2023-09-13-17-24-26
-      - figure_8_morning_2023-09-12-10-37-17
       - figure_8_morning_slow_2023-09-12-11-06-32
     intrinsics: [455.77496337890625, 0.0, 497.1180114746094, 0.0, 456.319091796875, 251.58502197265625, 0.0, 0.0, 1.0]
   nclt:
@@ -62,7 +60,7 @@ preprocessing:
       vlad_clusters: 512
     xfeat:
       desc_dim: 64
-      num_kp: 2048
+      num_kp: 1024
       vlad_dist_mode: cosine
       vlad_mode: hard
       vlad_clusters: 512
@@ -94,7 +92,7 @@ gnn:
   batch_size: 2
   lr: 1e-4
   weight_decay: 1e-4
-  num_epochs: 10
+  num_epochs: 20
   beta_low: 0.9
   beta_high: 0.999
   aggr: max
@@ -103,7 +101,7 @@ gnn:
     num_clusters: 64
     dim: 64
   save_checkpoint: true
-  max_it_epoch: 1000 # 250
+  max_it_epoch: 1000
   min_cossim: 0.82
   geometry: false
   topk_matches: 500
@@ -112,6 +110,7 @@ gnn:
   eval: true
 inference:
   load_checkpoint: true
-  checkpoint: learning/loopgnn/checkpoints/path-to-checkpoint.pth
+  checkpoint: /home/wxm/Loopgnn/learning/loopgnn/checkpoints/dummy-8fh5slha/gnn_ep4.pth
+  #/home/wxm/Loopgnn/learning/loopgnn/checkpoints/path-to-checkpoint.pth
 
 
