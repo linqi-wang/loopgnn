@@ -323,8 +323,14 @@ class LoopGNN(nn.Module):
         # reshape node_feats and feed through netvlad layer
         node_kp = node_kp.reshape(-1, self.num_kp, 2)
         # node_feats 原始形状通常为 [节点数, num_kp * desc_dim]，先 reshape 成 [节点数, num_kp, desc_dim]
+        # 部分手工特征（如 ORB）可能是 uint8，这里统一转为 float32；若为 uint8，再做 0-1 归一化。
+        node_feats_3d = node_feats.reshape(-1, self.num_kp, self.desc_dim)
+        if node_feats_3d.dtype == torch.uint8:
+            node_feats_3d = node_feats_3d.to(torch.float32) / 255.0
+        else:
+            node_feats_3d = node_feats_3d.to(torch.float32)
         # torch.nan_to_num 用于将 NaN 填充为 0，避免无效关键点影响聚合。
-        node_feats = torch.nan_to_num(node_feats.reshape(-1, self.num_kp, self.desc_dim), nan=0.0)
+        node_feats = torch.nan_to_num(node_feats_3d, nan=0.0)
         
         # input_feats = node_feats + self.kp_encoder(node_kp)
         # NetVLAD condenses local descriptors into the global scene tokens (LoopGNN Sec. 3.2.1).

@@ -4,14 +4,15 @@
 #   td2: /data/td2/keyframes/
 #   #td2: /home/wxm/loopgnn/database/
 #   nclt: /data/nclt/
-project: /home/wxm/Loopgnn/
-checkpoints: /home/wxm/Loopgnn/learning/loopgnn/checkpoints
+project: /home/wxm/Loopgnn2/
+checkpoints: /home/wxm/Loopgnn2/learning/loopgnn/checkpoints 
+# 供旧版代码/脚本使用的缓存根目录（c_centers.pt、全局描述子、相似度矩阵等）
+cache: /home/wxm/Loopgnn2/data
 data:
   #td2: /data/td2/keyframes/
   #td2: /home/wxm/loopgnn/database/keyframes/
-  td2: /home/wxm/Loopgnn/data/td2
+  td2: /home/wxm/Loopgnn2/data/td2
   nclt: /data/nclt/
-  RUT_RT: /home/wxm/Loopgnn/data/RUT_RT
-  HAUD: /home/wxm/Loopgnn/data/HAUD
-  HAUD1: /home/wxm/Loopgnn/data/HAUD1
-
+  RUT_RT: /home/wxm/Loopgnn2/data/RUT_RT
+  HAUD: /home/wxm/Loopgnn2/data/HAUD
+  HAUD1: /home/wxm/data/HAUD1

@@ -262,6 +262,13 @@ class VLAD:
             - n_vlas:   Normalized VLAD: [num_clusters*desc_dim]
         """
         residuals = self.generate_res_vec(query_descs, cache_id)
+        # 准备用于聚类分配/相似度计算的浮点描述子（不影响上游传入的对象）
+        if isinstance(query_descs, np.ndarray):
+            qdesc = torch.from_numpy(query_descs).to(torch.float32)
+        else:
+            qdesc = query_descs
+            if not torch.is_floating_point(qdesc):
+                qdesc = qdesc.to(torch.float32)
         # Un-normalized VLAD vector: [c*d,]
         # 这里使用扁平向量存储每个聚类的累积残差，后续会按照 (cluster, dim) 块填充。
         un_vlad = torch.zeros(self.num_clusters * self.desc_dim)
@@ -273,7 +280,7 @@ class VLAD:
                 labels = torch.load(
                         f"{self.cache_dir}/{cache_id}_l.pt")
             else:
-                labels = self.kmeans.predict(query_descs)   # [q]
+                labels = self.kmeans.predict(qdesc)   # [q]
                 # 将每个描述子分配到最邻近的聚类中心。
                 if cache_id is not None and self.can_use_cache_vlad():
                     torch.save(labels, 
@@ -298,7 +305,7 @@ class VLAD:
                         f"{self.cache_dir}/{cache_id}_s.pt")
             else:
                 cos_sims = F.cosine_similarity( # [q, c]
-                        ein.rearrange(query_descs, "q d -> q 1 d"), 
+                        ein.rearrange(qdesc, "q d -> q 1 d"), 
                         ein.rearrange(self.c_centers, "c d -> 1 c d"), 
                         dim=2)
                 # 温度越低，softmax 越尖锐；越高则越平均。
@@ -391,10 +398,14 @@ class VLAD:
             residuals = torch.load(
                     f"{self.cache_dir}/{cache_id}_r.pt")
         else:
-            if type(query_descs) == np.ndarray:
+            if isinstance(query_descs, np.ndarray):
                 # numpy -> torch，确保后续操作保持 float32 精度。
-                query_descs = torch.from_numpy(query_descs)\
-                    .to(torch.float32)
+                query_descs = torch.from_numpy(query_descs).to(torch.float32)
+            else:
+                # torch.Tensor: 仅当非浮点类型（如 ORB 的 uint8）时转换为 float32
+                assert isinstance(query_descs, torch.Tensor), "query_descs must be torch.Tensor or np.ndarray"
+                if not torch.is_floating_point(query_descs):
+                    query_descs = query_descs.to(torch.float32)
             if self.norm_descs:
                 query_descs = F.normalize(query_descs)
             # residuals[q, c, d] = descriptor_q - center_c
@@ -505,8 +516,23 @@ def get_top_k_recall(top_k: List[int], db: torch.Tensor,
     else:
         raise NotImplementedError(f"Method: {method}")
     if use_gpu:
-        res = faiss.StandardGpuResources()
-        index = faiss.index_cpu_to_gpu(res, 0 , index)
+        try:
+            res = faiss.StandardGpuResources()
+            # 限制临时显存（默认约 1.5GB 太大，容易 OOM）
+            try:
+                tmp_mb = int(os.getenv("LOOPGNN_FAISS_TEMP_MEM_MB", "512"))
+                res.setTempMemory(tmp_mb * 1024 * 1024)
+            except Exception:
+                pass
+            # 可选：使用半精度以进一步降低显存占用
+            co = faiss.GpuClonerOptions()
+            use_fp16 = str(os.getenv("LOOPGNN_FAISS_FP16", "0")).lower() in ("1", "true", "yes")
+            co.useFloat16 = use_fp16
+            co.useFloat16CoarseQuantizer = use_fp16
+            index = faiss.index_cpu_to_gpu(res, 0, index, co)
+        except Exception as e:
+            print("[warn] Faiss GPU index failed; using CPU index:", e)
+            use_gpu = False
     # Get the max(top-k) retrieval (cap at GPU k-select limit)
     index.add(db)
     k_req = max(top_k)
@@ -549,8 +575,21 @@ def compute_cosine_sim(qu: torch.Tensor, db: torch.Tensor, method: str = "cosine
     else:
         raise NotImplementedError(f"Method: {method}")
     if use_gpu:
-        res = faiss.StandardGpuResources()
-        index = faiss.index_cpu_to_gpu(res, 0 , index)
+        try:
+            res = faiss.StandardGpuResources()
+            try:
+                tmp_mb = int(os.getenv("LOOPGNN_FAISS_TEMP_MEM_MB", "512"))
+                res.setTempMemory(tmp_mb * 1024 * 1024)
+            except Exception:
+                pass
+            co = faiss.GpuClonerOptions()
+            use_fp16 = str(os.getenv("LOOPGNN_FAISS_FP16", "0")).lower() in ("1", "true", "yes")
+            co.useFloat16 = use_fp16
+            co.useFloat16CoarseQuantizer = use_fp16
+            index = faiss.index_cpu_to_gpu(res, 0, index, co)
+        except Exception as e:
+            print("[warn] Faiss GPU index failed; using CPU index:", e)
+            use_gpu = False
     # Retrieval count: full db on CPU; cap on GPU or when k is provided
     index.add(db)
     if k is None:
@@ -566,37 +605,111 @@ def compute_cosine_sim(qu: torch.Tensor, db: torch.Tensor, method: str = "cosine
 
 def compute_retrieval_recall(dataset, eval_ratios: List[float] = [0.01, 0.02, 0.05, 0.10, 0.20]):
     """
-    Given a dataset, computes the frame retrieval recall at different percentual thresholds.
+    计算帧级检索召回（VLAD 全局向量），支持 scene_wise 与非 scene_wise 两种组织方式。
 
-    Parameters:
-    - dataset:     The dataset object with keyframes and ground truth loop closures.
-    - eval_ratios: The ratios at which the recall is computed. Eg: [0.01, 0.02, 0.05, 0.10, 0.20]
+    参数：
+    - dataset:     TD2Keyframes/NCLTKeyframes 等数据适配器实例
+    - eval_ratios: 评估的 top-k 比例列表（相对于当前评估集合的大小）
 
-    Returns:
-    - sum_recall:  The recall for each eval_ratio. The recall is the average of all keyframes.
+    返回：
+    - sum_recall:  每个比例对应的平均召回率（0~1）
     """
-    assert dataset is not None, "Dataset is None -> please provide a TD2 keyframe dataset instance"
-    # create recall dict from eval_threshs
-    #为了报错改动eval_threshs = [int(i*len(dataset.keyframes)) for i in eval_ratios]
-    num_samples = getattr(dataset, "num_keyframes", len(dataset.keyframes))
-    eval_threshs = [max(1, int(r * num_samples)) for r in eval_ratios]
-    # Cap thresholds to GPU k-select limit when using GPU Faiss
-    if torch.cuda.is_available():
-        eval_threshs = [min(t, 2048) for t in eval_threshs]
-    recall_overall = {eval_ratios[i]: [] for i in range(len(eval_ratios))}
-    for i in tqdm.tqdm(range(len(dataset.keyframes)), total=len(dataset.keyframes), desc="Computing recall over all frames"):
-        query_idx = i
-        if query_idx % 5 == 0:#原来是20
-            dist, idcs, recall = get_top_k_recall(top_k=eval_threshs,
-                                                db=dataset.global_desc,
-                                                qu=dataset.global_desc[query_idx],
-                                                gt_pos=dataset.gt_loop_matrix[query_idx], 
-                                                method="cosine",
-                                                use_gpu=torch.cuda.is_available(),
-                                                )
+    assert dataset is not None, "Dataset is None -> please provide a keyframe dataset instance"
+
+    # 结果累积容器（按比例）
+    recall_overall = {r: [] for r in eval_ratios}
+
+    scene_wise = getattr(dataset, "scene_wise", False)
+
+    gpu_failed_once = False
+    if scene_wise:
+        # 按场景独立评估，避免把 2D 的 gt_loop_matrix 当作 1D 向量导致统计异常
+        for scene_idx in range(len(dataset.keyframes)):
+            scene_len = len(dataset.keyframes[scene_idx])
+            if scene_len <= 0:
+                continue
+            # per-scene top-k 阈值（按比例，且若使用 GPU Faiss 则不超过 2048）
+            eval_threshs = [max(1, int(r * scene_len)) for r in eval_ratios]
+            if torch.cuda.is_available():
+                eval_threshs = [min(t, 2048) for t in eval_threshs]
+
+            # 从全局描述子中切出当前场景的片段
+            # 依赖 TD2Keyframes/NCLTKeyframes 暴露的 scene_idx_offsets
+            try:
+                offset = dataset.scene_idx_offsets[scene_idx]
+            except Exception:
+                # 回退：若无 offset，假设各场景连续堆叠，按前面场景长度累加
+                offset = sum(len(dataset.keyframes[s]) for s in range(scene_idx))
+            db = dataset.global_desc[offset: offset + scene_len]
+
+            prog = tqdm.tqdm(range(scene_len), total=scene_len, desc="Computing recall over all frames")
+            for q_local in prog:
+                # 每 5 帧评估一次，兼顾速度与统计稳定性
+                if q_local % 5 != 0:
+                    continue
+                qu = db[q_local]
+                gt_vec = dataset.gt_loop_matrix[scene_idx][q_local]  # 形状 [scene_len]
+                try:
+                    _, _, recall = get_top_k_recall(
+                        top_k=eval_threshs,
+                        db=db,
+                        qu=qu,
+                        gt_pos=gt_vec,
+                        method="cosine",
+                        use_gpu=(torch.cuda.is_available() and not gpu_failed_once),
+                    )
+                except Exception as e:
+                    if not gpu_failed_once:
+                        print("[warn] Faiss GPU retrieval failed; switching to CPU for the rest:", e)
+                    gpu_failed_once = True
+                    _, _, recall = get_top_k_recall(
+                        top_k=eval_threshs,
+                        db=db,
+                        qu=qu,
+                        gt_pos=gt_vec,
+                        method="cosine",
+                        use_gpu=False,
+                    )
+                for rat, topk in zip(eval_ratios, eval_threshs):
+                    recall_overall[rat].append(float(recall[topk]))
+    else:
+        # 非 scene_wise：按全局索引评估
+        num_samples = getattr(dataset, "num_keyframes", len(dataset.keyframes))
+        eval_threshs = [max(1, int(r * num_samples)) for r in eval_ratios]
+        if torch.cuda.is_available():
+            eval_threshs = [min(t, 2048) for t in eval_threshs]
+
+        prog = tqdm.tqdm(range(num_samples), total=num_samples, desc="Computing recall over all frames")
+        for query_idx in prog:
+            if query_idx % 5 != 0:
+                continue
+            try:
+                _, _, recall = get_top_k_recall(
+                    top_k=eval_threshs,
+                    db=dataset.global_desc,
+                    qu=dataset.global_desc[query_idx],
+                    gt_pos=dataset.gt_loop_matrix[query_idx],
+                    method="cosine",
+                    use_gpu=(torch.cuda.is_available() and not gpu_failed_once),
+                )
+            except Exception as e:
+                if not gpu_failed_once:
+                    print("[warn] Faiss GPU retrieval failed; switching to CPU for the rest:", e)
+                gpu_failed_once = True
+                _, _, recall = get_top_k_recall(
+                    top_k=eval_threshs,
+                    db=dataset.global_desc,
+                    qu=dataset.global_desc[query_idx],
+                    gt_pos=dataset.gt_loop_matrix[query_idx],
+                    method="cosine",
+                    use_gpu=False,
+                )
             for rat, topk in zip(eval_ratios, eval_threshs):
                 recall_overall[rat].append(float(recall[topk]))
 
-    # sum list of recalls
-    sum_recall = {rat: float(sum(recall_overall[rat])/len(recall_overall[rat])) for rat in eval_ratios}
+    # 平均召回（保证分母>0）
+    sum_recall = {}
+    for rat in eval_ratios:
+        vals = recall_overall[rat]
+        sum_recall[rat] = float(sum(vals) / max(1, len(vals)))
     return sum_recall

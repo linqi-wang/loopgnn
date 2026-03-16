@@ -41,7 +41,7 @@ class TD2Keyframes(Dataset):
     :keyframes: list of tuples containing the paths to the left image, predicted pose, and ground truth pose files
     """
 
-    def __init__(self, folder: str, mode: str = "multi", kp_method: str = None, split: str = "train", dist_thresh: float = 1, angle_thresh: float = 10*np.pi/180, seqs: List[str] = [], cross_seq_loops: bool = False, scene_wise: bool = True) -> None:
+    def __init__(self, folder: str, mode: str = "multi", kp_method: str = None, split: str = "train", dist_thresh: float = 0.2, angle_thresh: float = 18*np.pi/180, seqs: List[str] = [], cross_seq_loops: bool = False, scene_wise: bool = True) -> None:
         """
         Args:
             folder (str): The folder containing the dataset.
@@ -49,7 +49,13 @@ class TD2Keyframes(Dataset):
             dist_thresh (float): The distance threshold for loop closure. Default is `4.0`.
             angle_thresh (float): The angle threshold for loop closure. Default is `30*np.pi/180`.
         """
-        self.dataset = "td2"
+        # 推断数据集名称：避免硬编码为 "td2" 导致路径错误
+        # 典型 folder 形如 /.../data/HAUD1 或 /.../data/td2
+        try:
+            import os as _os
+            self.dataset = str(_os.path.basename(_os.path.normpath(folder)))
+        except Exception:
+            self.dataset = "td2"
         self.folder: str = folder
         self.mode: str = mode
         self.sequences: List[str] = seqs
@@ -64,8 +70,9 @@ class TD2Keyframes(Dataset):
         assert self.mode in ["single", "multi"], "Mode must be either 'single' or 'multi'."
         assert self.split in ["train", "test"], "Split must be either 'train' or 'test'."
 
-        self.scene2id = {scene: i for i, scene in zip(range(len(self.sequences)), self.sequences)}
-        self.id2scene = {v: k for k, v in self.scene2id.items()}
+        # 始终以字符串作为场景键，避免 Hydra 覆盖为整型时发生 KeyError（如 34 vs "34"）
+        self.scene2id = {str(scene): i for i, scene in zip(range(len(self.sequences)), self.sequences)}
+        self.id2scene = {v: str(k) for k, v in self.scene2id.items()}
 
         self.dist_thresh = dist_thresh
         self.angle_thresh = angle_thresh
@@ -330,6 +337,7 @@ class TD2Keyframes(Dataset):
         """
         assert self.kp_method is not None, "Keypoint type must be specified."
 
+        # 保存到 <project>/data/<dataset>/<kp_method>/<split>
         save_path = os.path.join("data", self.dataset, self.kp_method, self.split)
         os.makedirs(save_path, exist_ok=True)
 
@@ -395,13 +403,13 @@ class TD2Keyframes(Dataset):
             if self.scene_wise:
                 self.kp_descriptor_matrix, self.kp_matrix = dict(), dict()
                 for scene_idx, scene in enumerate(self.sequences):
-                    self.kp_descriptor_matrix[scene_idx] = torch.load(f"data/{self.dataset}/{self.kp_method}/{self.split}/{scene}_descriptors.pt", weights_only=True)
-                    self.kp_matrix[scene_idx] = torch.load(f"data/{self.dataset}/{self.kp_method}/{self.split}/{scene}_kp.pt", weights_only=True)
+                    self.kp_descriptor_matrix[scene_idx] = torch.load(os.path.join(path, self.dataset, self.kp_method, self.split, f"{scene}_descriptors.pt"), weights_only=True)
+                    self.kp_matrix[scene_idx] = torch.load(os.path.join(path, self.dataset, self.kp_method, self.split, f"{scene}_kp.pt"), weights_only=True)
             else:
                 self.desc_matrices, self.kp_matrices = list(), list()
                 for scene in self.sequences:
-                    self.desc_matrices.append(torch.load(f"data/{self.dataset}/{self.kp_method}/{self.split}/{scene}_descriptors.pt", weights_only=True))
-                    self.kp_matrices.append(torch.load(f"data/{self.dataset}/{self.kp_method}/{self.split}/{scene}_kp.pt", weights_only=True))
+                    self.desc_matrices.append(torch.load(os.path.join(path, self.dataset, self.kp_method, self.split, f"{scene}_descriptors.pt"), weights_only=True))
+                    self.kp_matrices.append(torch.load(os.path.join(path, self.dataset, self.kp_method, self.split, f"{scene}_kp.pt"), weights_only=True))
                 self.kp_descriptor_matrix = torch.cat(self.desc_matrices)
                 self.kp_matrix = torch.cat(self.kp_matrices)
 
@@ -510,7 +518,8 @@ class TD2Keyframes(Dataset):
 
 if __name__ == "__main__":
     #folder = "/home/wxm/Loopgnn/data/td2/train/"
-    folder = "/home/wxm/Loopgnn/data/RUT_RT/train/"
+    #folder = "/home/wxm/Loopgnn/data/RUT_RT/train/"
+    folder = "/home/wxm/Loopgnn2/data/HAUD1/train/"
     print("folder:", folder)
     seqs = [d for d in os.listdir(folder) if os.path.isdir(os.path.join(folder, d))]
     print("seqs:", seqs)

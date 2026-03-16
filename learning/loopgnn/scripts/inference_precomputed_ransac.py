@@ -17,6 +17,14 @@ from omegaconf import DictConfig, OmegaConf
 from torcheval.metrics import (BinaryAUPRC, BinaryF1Score,
                                BinaryRecallAtFixedPrecision, Mean)
 
+# Silence noisy Pydantic v2 warnings from third-party deps (e.g., wandb)
+try:
+    import warnings
+    from pydantic._internal._generate_schema import UnsupportedFieldAttributeWarning
+    warnings.filterwarnings("ignore", category=UnsupportedFieldAttributeWarning)
+except Exception:
+    pass
+
 # -----------------------------------------------------------------------------
 # 功能：在已经得到 LoopGNN 预测分数的前提下，对分数最高的若干对帧执行几何验证（RANSAC）。
 # 这是论文实验中的“LoopGNN + RANSAC”对比，用于分析联合使用是否带来额外收益。
@@ -108,12 +116,15 @@ class LoopGNNInference(torch_geometric.data.Dataset):
         average_translation_error = Mean()
                 
         if predictions_path is None:
-            predictions_path = "/home/wxm/Loopgnn/data/RUT_RT/xfeat/dummy-mueb5lp6"
+            # 从 config 中的 inference.checkpoint 推断默认缓存目录
+            predictions_path = self._default_predictions_path()
         print(f"Loading cached predictions from: {predictions_path}")
         # load pred_scores into numpy array
         for scene_idx in list(self.test_graphdata.scene_vlad_sim.keys()):
+            # 文件名按当前数据集命名，避免硬编码 'td2_...'
+            ds = str(self.params.main.dataset)
             self.pred_score_arrays[scene_idx] = torch.load(
-                f"{predictions_path}/td2_test_gnn_sim_scene_idx_{scene_idx}.pt", weights_only=True
+                f"{predictions_path}/{ds}_test_gnn_sim_scene_idx_{scene_idx}.pt", weights_only=True
             ).numpy()
             self.ransac_score_arrays[scene_idx] = np.zeros_like(self.pred_score_arrays[scene_idx])
 
@@ -146,10 +157,18 @@ class LoopGNNInference(torch_geometric.data.Dataset):
 
             # extract relevant pairs of frames given high scores in preds
             self.ransac_score_arrays[scene_idx] = np.zeros_like(self.pred_score_arrays[scene_idx])
-            # query_idcs, target_idcs = torch.where(torch.from_numpy(self.pred_score_arrays[scene_idx]) > 0.005)
-            top_pairs = np.argpartition(self.pred_score_arrays[scene_idx], top_k_pairs)[-top_k_pairs:]
-            # 仅对得分最高的 top_k_pairs 执行几何验证，可根据算力调整（论文实验通常在几千对左右）。
-            query_idcs, target_idcs = np.unravel_index(top_pairs, self.pred_score_arrays[scene_idx].shape)
+            # 在 VLAD 邻域掩码内全局选取 Top-K 对，避免 kth 越界
+            pred = self.pred_score_arrays[scene_idx]
+            mask_bool = neighborhood_mask.astype(bool)
+            valid_flat_idx = np.flatnonzero(mask_bool.ravel())
+            if valid_flat_idx.size == 0:
+                continue
+            k = int(min(top_k_pairs, valid_flat_idx.size))
+            sel = pred.ravel()[valid_flat_idx]
+            top_local = np.argpartition(sel, -k)[-k:]
+            top_flat = valid_flat_idx[top_local]
+            # 仅对得分最高的 k 个候选执行几何验证
+            query_idcs, target_idcs = np.unravel_index(top_flat, pred.shape)
             for query_idx, target_idx in tqdm.tqdm(zip(query_idcs, target_idcs), total=len(query_idcs)):
                 # query_global_desc = scene_global_desc[query_idx]
                 query_desc = kp_desc[query_idx]
@@ -238,7 +257,7 @@ class LoopGNNInference(torch_geometric.data.Dataset):
         return metrics
 
 
-@hydra.main(version_base=None, config_path="../../config", config_name="config_RUT_PT")
+@hydra.main(version_base=None, config_path="../../config", config_name="config_HAUD")
 def main(params: DictConfig):
     inference_data = LoopGNNInference(params=params, scenes=params.data[params.main.dataset].test, split="test")
     # Adjust the number of top_k_pairs based on the chosen evaluation criteria

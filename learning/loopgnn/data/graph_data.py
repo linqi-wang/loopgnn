@@ -186,7 +186,7 @@ class GraphDataset(torch_geometric.data.Dataset):
                     
                     # remove immediate neighbors to focus on more diverse correspondences
                     if self.remove_vicinal_kf:
-                        self.dense_vlad_sim[i, i-40:i+40] = 0.0
+                        self.dense_vlad_sim[i, i-20:i+20] = 0.0
                     self.evaluated_kf_idcs.append(i)
             
                 torch.save(torch.from_numpy(self.dense_vlad_sim), vlad_sim_path)
@@ -211,7 +211,7 @@ class GraphDataset(torch_geometric.data.Dataset):
                         
                         # remove immediate neighbors to focus on more diverse correspondences
                         if self.remove_vicinal_kf:
-                            self.dense_vlad_sim[i+scene_idx_offset, i-40+scene_idx_offset:i+40+scene_idx_offset] = 0.0
+                            self.dense_vlad_sim[i+scene_idx_offset, i-20+scene_idx_offset:i+20+scene_idx_offset] = 0.0
                         self.evaluated_kf_idcs.append(i+scene_idx_offset)
                 
                 torch.save(torch.from_numpy(self.dense_vlad_sim), vlad_sim_path)
@@ -288,7 +288,8 @@ class GraphDataset(torch_geometric.data.Dataset):
                         else:    
                             pot_loop_edges.append(1)
 
-                        if i == idx or j == idx:
+                        # mark edges incident to the query node (local index)
+                        if i == local_idx or j == local_idx:
                             query_edges.append(1)
                         else:
                             query_edges.append(0)

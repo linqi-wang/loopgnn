@@ -234,6 +234,20 @@ class ORBExtractor():
         self.k_neighbors = 2
 
     @staticmethod
+    def load_image(path: str | Path, cut_below: int | None = None, resize: int | Tuple = None) -> torch.Tensor:
+        """Load RGB image as torch.Tensor [C,H,W]; optional resize.
+        与 xFeat/SuperPoint 的 load_image 保持一致，便于上游统一调用。
+        """
+        if isinstance(resize, int):
+            resize = (resize, resize)
+        img = tfm.ToTensor()(Image.open(path).convert("RGB"))
+        if cut_below is not None:
+            img[:, cut_below:] = 0
+        if resize is not None:
+            img = tfm.Resize(resize, antialias=True)(img)
+        return img
+
+    @staticmethod
     def preprocess(im_tensor: torch.Tensor) -> np.ndarray:
         # convert tensors to np 255-based for openCV
         # ORB 接受 uint8 灰度图；此处先转为 numpy，再归一化到 [0,255]。
@@ -268,6 +282,20 @@ class SIFTExtractor():
         # SIFT 常搭配 L2 或余弦度量，这里保留 BFMatcher 作为扩展点。
         self.bf = cv2.BFMatcher(cv2.NORM_HAMMING)
         self.k_neighbors = 2
+
+    @staticmethod
+    def load_image(path: str | Path, cut_below: int | None = None, resize: int | Tuple = None) -> torch.Tensor:
+        """Load RGB image as torch.Tensor [C,H,W]; optional resize.
+        使得 TD2Keyframes.generate_descriptors 可以统一调用 extractor.load_image。
+        """
+        if isinstance(resize, int):
+            resize = (resize, resize)
+        img = tfm.ToTensor()(Image.open(path).convert("RGB"))
+        if cut_below is not None:
+            img[:, cut_below:] = 0
+        if resize is not None:
+            img = tfm.Resize(resize, antialias=True)(img)
+        return img
 
     @staticmethod
     def preprocess(im_tensor: torch.Tensor) -> np.ndarray:
@@ -408,20 +436,18 @@ def get_extractor(extractor_name="xfeat", device="cpu", max_num_keypoints=2048, 
         # OpenCV ORB：适合嵌入式或需求简单的场景。
         return ORBExtractor(device, max_num_keypoints, *args, **kwargs)
     elif "sift" in extractor_name:
-        # 也可以返回项目中封装的 handcrafted SIFT，与本地 SIFTExtractor 类似。
-        return handcrafted.SIFTExtractor(device, max_num_keypoints, *args, **kwargs)
+        # 使用本文件内定义的 SIFT 封装，避免依赖 matching.im_models.handcrafted 下的实现不存在
+        return SIFTExtractor(device, max_num_keypoints, *args, **kwargs)
     elif "tiny-roma" in extractor_name:
         from matching.im_models import roma
         # Tiny-Roma matcher：包含匹配策略，可直接输出匹配关系。
         return roma.TinyRomaMatcher(device, max_num_keypoints, *args, **kwargs)
     elif "superpoint" in extractor_name:
-        from matching.im_models import lightglue
-        # LightGlue 提供的 SuperPoint 封装，可能带有额外后处理。
-        return lightglue.SuperpointExtractor(device, max_num_keypoints, *args, **kwargs)
+        # 返回本文件内的 SuperpointExtractor 封装（基于 LightGlueBase）
+        return SuperpointExtractor(device, max_num_keypoints, *args, **kwargs)
     elif "aliked" in extractor_name:
-        from matching.im_models import lightglue
-        # LightGlue 提供的 ALIKED 封装。
-        return lightglue.ALIKEDExtractor(device, max_num_keypoints, *args, **kwargs)
+        # 返回本文件内的 ALIKEDExtractor 封装
+        return ALIKEDExtractor(device, max_num_keypoints, *args, **kwargs)
     elif "liftfeat" in extractor_name:
         return LiftFeatExtractor(device, max_num_keypoints=max_num_keypoints, *args, **kwargs)
     

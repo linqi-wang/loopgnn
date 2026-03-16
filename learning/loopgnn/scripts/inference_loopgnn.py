@@ -179,7 +179,15 @@ class LoopGNNInference(torch_geometric.data.Dataset):
             if not os.path.exists(save_path):
                 os.makedirs(save_path)
             # 保存每个场景的预测分数矩阵，便于绘制回环热力图或做后处理。
-            torch.save(torch.from_numpy(self.pred_score_arrays[scene_idx]), f"{save_path}/td2_test_gnn_sim_scene_idx_{scene_idx}.pt")
+            ds = str(self.params.main.dataset)
+            out_new = f"{save_path}/{ds}_test_gnn_sim_scene_idx_{scene_idx}.pt"
+            torch.save(torch.from_numpy(self.pred_score_arrays[scene_idx]), out_new)
+            # 兼容旧命名（td2_*），保留一份副本（可按需删除）
+            try:
+                out_old = f"{save_path}/td2_test_gnn_sim_scene_idx_{scene_idx}.pt"
+                torch.save(torch.from_numpy(self.pred_score_arrays[scene_idx]), out_old)
+            except Exception:
+                pass
 
         overall_avg_prec, overall_max_rec, overall_f1 = dict(), dict(), dict()
         scene_labels = dict()

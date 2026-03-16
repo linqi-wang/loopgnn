@@ -111,11 +111,14 @@ class VLADInference(torch_geometric.data.Dataset):
             print(labels.shape, preds.shape)
             print(labels.sum(), preds.sum())
             scene_labels[scene_idx], scene_preds[scene_idx] = labels, preds
+            # 重要：不能只在非零分数上计算指标，否则会把所有漏检(FN)排除，导致“精度/召回=1”的假象。
+            # 改为在全量 (preds, labels) 上计算；若只想评估 VLAD 候选，也应包含候选内的零分数。
             average_precision.reset()
             maximum_recall.reset()
-            average_precision.update(preds[preds.nonzero()].squeeze(-1), labels[preds.nonzero()].squeeze(-1))
-            maximum_recall.update(preds[preds.nonzero()].squeeze(-1), labels[preds.nonzero()].squeeze(-1))
-            f1_score.update(preds[preds.nonzero()].squeeze(-1), labels[preds.nonzero()].squeeze(-1))
+            f1_score.reset()
+            average_precision.update(preds, labels)
+            maximum_recall.update(preds, labels)
+            f1_score.update(preds, labels)
             overall_avg_prec[scene_idx] = average_precision.compute().item()
             overall_max_rec[scene_idx] = maximum_recall.compute()[0].item()
             overall_f1[scene_idx] = f1_score.compute().item()
@@ -129,7 +132,7 @@ class VLADInference(torch_geometric.data.Dataset):
                     
 
 
-@hydra.main(version_base=None, config_path="../../config", config_name="config_RUT_PT.yaml")
+@hydra.main(version_base=None, config_path="../../config", config_name="config_HAUD.yaml")
 def main(params: DictConfig):
 
     # 入口：加载 hydra 配置 -> 实例化 VLADInference -> 输出指标。

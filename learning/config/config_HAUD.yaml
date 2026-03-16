@@ -53,7 +53,7 @@ data:
       #- "40"
       - "39"
     intrinsics: [356.9395, 0.0, 336.8249, 0.0, 356.9283, 197.6402, 0.0, 0.0, 1.0]
-preprocessing:
+preprocessing:局部描述子互检后保留的最小余弦相似度，数值越高越严
   retrieval_ratio: 0.02 #[0.01, 0.02]
   remove_vicinal_kf:
     train: true
@@ -108,12 +108,14 @@ gnn:
   edge_feat_dim: 16
   node_feat_dim: 256
   hidden_feat_dim: 256
-  depth: 6
+  depth: 0
   batch_size: 2
   accum_steps: 4
   lr: 5e-5 #1e-4
   weight_decay: 1e-4
   num_epochs: 20
+  # 正样本加权（BCE 权重），>1 增强正例损失；保留默认 1.0 不改变原行为
+  pos_weight: 1.0
   beta_low: 0.9
   beta_high: 0.999
   aggr: max
@@ -122,7 +124,8 @@ gnn:
     num_clusters: 64
     dim: 64
   save_checkpoint: true
-  max_it_epoch: 1000
+  # 训练/验证每轮最大迭代步；<=0 表示不截断一整轮
+  max_it_epoch: -1
   min_cossim: 0.82
   geometry: false
   topk_matches: 500
@@ -139,7 +142,8 @@ gnn:
   eval: true
 inference:
   load_checkpoint: true
-  checkpoint: /home/wxm/Loopgnn/learning/loopgnn/checkpoints/stellar-jazz-7/gnn_ep5.pth
+  checkpoint: /home/wxm/Loopgnn2/learning/loopgnn/checkpoints/wise-planet-73/gnn_ep10.pth
+  #/home/wxm/Loopgnn2/learning/loopgnn/checkpoints/wobbly-voice-70/gnn_ep4.pth
   #/home/wxm/Loopgnn/learning/loopgnn/checkpoints/mild-water-4/gnn_ep9.pth
   #/home/wxm/Loopgnn/learning/loopgnn/checkpoints/cosmic-deluge-9/gnn_ep5.pth
   #/home/wxm/Loopgnn/learning/loopgnn/checkpoints/dummy-0j6i6ego/gnn_ep5.pth
@@ -147,3 +151,36 @@ inference:
   #/home/wxm/Loopgnn/learning/loopgnn/checkpoints/dummy-mueb5lp6/gnn_ep4.pth
   #/home/wxm/Loopgnn/learning/loopgnn/checkpoints/dummy-8fh5slha/gnn_ep4.pth
   #/home/wxm/Loopgnn/learning/loopgnn/checkpoints/path-to-checkpoint.pth
+viz:
+  # 可视化分数直方图的默认参数（visualize_scores.py 使用）
+  split: test          # train/test
+  only_query: true     # 只统计查询边
+  max_batches: null    # 仅用于快速预览；null 表示遍历全量
+  thr: 0.5             # 直方图上虚线阈值
+  # 只可视化指定序列；留空表示使用该 split 下配置的全部序列
+  # 用法示例：viz.seqs=["34"] 或 viz.seqs=["34","36"]
+  seqs: null
+
+# -----------------------------------------------------------------------------
+# NetVLAD 端到端评估（几何验证脚本 inference_netvlad_ransac.py 的参数）
+# -----------------------------------------------------------------------------
+netvlad_eval:
+  # 描述子目录：train_netvlad_e2e.py 默认导出到 data/<dataset>/netvlad_e2e
+  # 若你把导出位置改过，这里可显式指定；否则留空按默认推断
+  desc_dir: null
+  # 直接指定 NetVLAD 权重路径时，会先按该权重导出 test 描述子再评估；为空则直接使用 desc_dir
+  checkpoint: /home/wxm/Loopgnn2/learning/loopgnn/checkpoints_netvlad/netvlad_resnet34_K64_ep0.pth
+  # 若通过 checkpoint 导出，需要指定或默认推断结构超参（应与权重一致）
+  backbone: resnet34   # 或 resnet18/resnet50
+  cluster_size: 64
+  out_dim: null        # 若训练时有降维头，请填具体维度；否则留空
+  # 匹配质量阈值：局部描述子互检后保留的最小余弦相似度，数值越高越严格（0.65–0.85 常用）
+  match_min_cossim: 0.82
+  # 每个查询的检索候选上限：最终 top-k = min(retrieval_ratio * 场景帧数, topk_cap)
+  topk_cap: 1000
+  # 可选：是否保存 NetVLAD 场景内相似度矩阵，便于后续复用/分析
+  save_sim: false
+  # 相似度矩阵输出目录（默认存到 data/<dataset>/netvlad_e2e/sim）
+  sim_out_dir: null
+  # 相似度矩阵保存格式：pt 或 npy（torch.save 或 numpy.save）
+  save_format: pt

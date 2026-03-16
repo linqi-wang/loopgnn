@@ -128,3 +128,10 @@ def main(params: DictConfig):
 
 if __name__ == "__main__":
     main()
+# Silence noisy Pydantic v2 warnings from third-party deps (e.g., wandb)
+try:
+    import warnings
+    from pydantic._internal._generate_schema import UnsupportedFieldAttributeWarning
+    warnings.filterwarnings("ignore", category=UnsupportedFieldAttributeWarning)
+except Exception:
+    pass

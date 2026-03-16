@@ -227,7 +227,7 @@ class EpipolarRansacInference(torch_geometric.data.Dataset):
                     
 
 
-@hydra.main(version_base=None, config_path="../../config", config_name="config_RUT_PT")
+@hydra.main(version_base=None, config_path="../../config", config_name="config_HAUD")
 def main(params: DictConfig):
 
     # 与 inference_vlad 相同的入口，但增加几何验证与姿态误差统计。

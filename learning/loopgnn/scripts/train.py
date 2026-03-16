@@ -112,6 +112,23 @@ class LoopGNNTrainer:
         average_precision = BinaryAUPRC()
         maximum_recall = BinaryRecallAtFixedPrecision(min_precision=1.0)
 
+        def _cm_counts(scores: torch.Tensor, labels: torch.Tensor, thr: float):
+            """Compute confusion matrix counts at threshold thr on CPU tensors.
+            scores, labels are 1-D CPU tensors of equal length with float/bool labels {0,1}.
+            Returns: TP, FP, TN, FN, pos, neg
+            """
+            if scores.numel() == 0:
+                return 0, 0, 0, 0, 0, 0
+            pred_pos = scores >= thr
+            lbl_pos = labels == 1
+            tp = int((pred_pos & lbl_pos).sum().item())
+            fp = int((pred_pos & (~lbl_pos)).sum().item())
+            tn = int(((~pred_pos) & (~lbl_pos)).sum().item())
+            fn = int(((~pred_pos) & lbl_pos).sum().item())
+            pos = int(lbl_pos.sum().item())
+            neg = int((~lbl_pos).sum().item())
+            return tp, fp, tn, fn, pos, neg
+
         # Mirrors the training protocol in LoopGNN Sec. 3.3: optimize BCE on candidate loops
         # while tracking precision/recall metrics on the mined query edges.
         print(f"Training GNN: topk{self.params.preprocessing.retrieval_ratio}, b{self.params.gnn.batch_size}, lr{self.params.gnn.lr}, wd{self.params.gnn.weight_decay}, beta{self.params.gnn.beta_low, self.params.gnn.beta_high}")
@@ -141,6 +158,10 @@ class LoopGNNTrainer:
                 # Clear grads at the start of an accumulation window
                 optimizer.zero_grad(set_to_none=True)
 
+                # Aggregate per-epoch predictions and labels on query edges for diagnostic metrics
+                train_scores_epoch: list[torch.Tensor] = []
+                train_labels_epoch: list[torch.Tensor] = []
+
                 for train_it, data in enumerate(train_progress):
                     
                     data = data.to(self.device)
@@ -153,13 +174,17 @@ class LoopGNNTrainer:
                         binary_loss = 0.0
                     else:
                         loop_w = float(getattr(self.params.gnn, 'loop_weight', 1.0))
-                        binary_loss = (
-                            F.binary_cross_entropy(pred_scores, data.y.float())
-                            + loop_w * F.binary_cross_entropy(
-                                pred_scores[data.query_edges == 1],
-                                data.y[data.query_edges == 1].float()
-                            )
-                        )
+                        # positive class weighting for BCE on edges and query-edges
+                        pos_w = float(getattr(self.params.gnn, 'pos_weight', 1.0))
+                        per_edge_w = torch.where(data.y == 1, torch.tensor(pos_w, device=pred_scores.device, dtype=pred_scores.dtype), torch.tensor(1.0, device=pred_scores.device, dtype=pred_scores.dtype))
+                        bce_all = F.binary_cross_entropy(pred_scores, data.y.float(), weight=per_edge_w)
+                        qe_mask = (data.query_edges == 1)
+                        if torch.any(qe_mask):
+                            qe_w = per_edge_w[qe_mask]
+                            bce_qe = F.binary_cross_entropy(pred_scores[qe_mask], data.y[qe_mask].float(), weight=qe_w)
+                        else:
+                            bce_qe = torch.tensor(0.0, device=pred_scores.device)
+                        binary_loss = bce_all + loop_w * bce_qe
                         # 第一项：所有候选边的 BCE；第二项：只针对包含查询帧的边加权 0.2，
                         # 对应论文中“针对查询-候选对的精调”策略，提升高价值边的学习力度。
                     
@@ -168,6 +193,14 @@ class LoopGNNTrainer:
                 
                     average_precision.update(pred_scores[data.query_edges == 1], data.y[data.query_edges == 1])
                     maximum_recall.update(pred_scores[data.query_edges == 1], data.y[data.query_edges == 1])
+
+                    # Collect for confusion matrices at end of epoch (CPU to save GPU memory)
+                    try:
+                        qe_mask = (data.query_edges == 1)
+                        train_scores_epoch.append(pred_scores[qe_mask].detach().cpu())
+                        train_labels_epoch.append(data.y[qe_mask].detach().cpu())
+                    except Exception:
+                        pass
 
                     # 每 10 个 batch 上传一次 Step 级的 Loss，避免太频繁拖慢速度
                     if train_it % 10 == 0:
@@ -179,8 +212,15 @@ class LoopGNNTrainer:
                     
                     train_loss += binary_loss.item()
 
-                    train_progress.set_description(
-                        f"Loss: {binary_loss.item():.4f}")
+                    # Update progress bar description and postfix for single-line refresh
+                    train_progress.set_description(f"Loss: {binary_loss.item():.4f}")
+                    try:
+                        qe_mask_dbg = (data.query_edges == 1)
+                        pos_dbg = int(torch.sum(data.y[qe_mask_dbg]).item())
+                        tot_dbg = int(torch.sum(qe_mask_dbg).item())
+                        train_progress.set_postfix({"qe_pos": f"{pos_dbg}/{tot_dbg}"})
+                    except Exception:
+                        pass
 
                     try:
                         # Backward on scaled loss
@@ -200,8 +240,12 @@ class LoopGNNTrainer:
                             optimizer.step()
                             optimizer.zero_grad(set_to_none=True)
 
-                    # break episode after max_it_epoch iterations
-                    if train_it > self.params.gnn.max_it_epoch:
+                    # break episode after max_it_epoch iterations (<=0 disables)
+                    try:
+                        max_it = int(getattr(self.params.gnn, 'max_it_epoch', -1))
+                    except Exception:
+                        max_it = -1
+                    if max_it > 0 and train_it > max_it:
                         break
                 # Flush leftover gradients if the last accumulation window is incomplete
                 if micro_count % accum_steps != 0:
@@ -209,11 +253,32 @@ class LoopGNNTrainer:
                     optimizer.zero_grad(set_to_none=True)
 
                 metrics['train/loss'] = train_loss / train_it
-                metrics['train/avgprec'] = average_precision.compute().item()
-                metrics['train/max_rec'] = maximum_recall.compute()[0].item()
+                # torcheval returns (recall, threshold) for BinaryRecallAtFixedPrecision
+                train_ap = average_precision.compute().item()
+                mr_tuple = maximum_recall.compute()
+                try:
+                    train_mr = float(mr_tuple[0].item())
+                    train_thr_at_prec = float(mr_tuple[1].item())
+                except Exception:
+                    # Fallback if API changes: only recall available
+                    train_mr = float(mr_tuple if not torch.is_tensor(mr_tuple) else mr_tuple.item())
+                    train_thr_at_prec = 0.5
+                metrics['train/avgprec'] = train_ap
+                metrics['train/max_rec'] = train_mr
 
                 average_precision.reset()
                 maximum_recall.reset()
+
+                # Print train confusion matrices after epoch
+                try:
+                    tr_scores = torch.cat(train_scores_epoch) if len(train_scores_epoch) > 0 else torch.tensor([])
+                    tr_labels = torch.cat(train_labels_epoch) if len(train_labels_epoch) > 0 else torch.tensor([])
+                    tp, fp, tn, fn, pos, neg = _cm_counts(tr_scores, tr_labels, thr=0.50)
+                    tqdm.write(f"[TRAIN CM] thr=0.50 -> TP:{tp} FP:{fp} TN:{tn} FN:{fn} (pos={pos}, neg={neg})")
+                    tp, fp, tn, fn, pos, neg = _cm_counts(tr_scores, tr_labels, thr=float(train_thr_at_prec))
+                    tqdm.write(f"[TRAIN CM] thr@prec=1.0 ({train_thr_at_prec:.4f}) -> TP:{tp} FP:{fp} TN:{tn} FN:{fn}")
+                except Exception:
+                    pass
 
 
             if self.params.gnn.eval:
@@ -223,6 +288,8 @@ class LoopGNNTrainer:
                     
                     val_progress = tqdm(self.val_graph_loader, dynamic_ncols=True, mininterval=0.1)
                     val_loss = 0.0
+                    val_scores_epoch: list[torch.Tensor] = []
+                    val_labels_epoch: list[torch.Tensor] = []
 
                     for val_it, data in enumerate(val_progress):
                         
@@ -236,8 +303,6 @@ class LoopGNNTrainer:
                             qe_mask = (data.query_edges == 1)
                             pos = int(torch.sum(data.y[qe_mask]).item())
                             tot = int(torch.sum(qe_mask).item())
-                            if val_it == 0:
-                                val_progress.write(f"[VAL DEBUG] query-edge positives: {pos}/{tot}")
                         except Exception:
                             pos, tot = 0, 0
 
@@ -247,6 +312,12 @@ class LoopGNNTrainer:
                             if torch.sum(data.query_edges == 1) > 0:
                                 average_precision.update(pred_scores[data.query_edges == 1], data.y[data.query_edges == 1])
                                 maximum_recall.update(pred_scores[data.query_edges == 1], data.y[data.query_edges == 1])
+                                try:
+                                    qe_mask = (data.query_edges == 1)
+                                    val_scores_epoch.append(pred_scores[qe_mask].detach().cpu())
+                                    val_labels_epoch.append(data.y[qe_mask].detach().cpu())
+                                except Exception:
+                                    pass
                             
                         else:
                             print(f"observed NaNs in network output {torch.isnan(pred_scores).any()}, {torch.isnan(data.y).any()}")
@@ -262,14 +333,37 @@ class LoopGNNTrainer:
                             val_progress.set_postfix({"qe_pos": f"{pos}/{tot}"})
                         except Exception:
                             pass
-                        if val_it > self.params.gnn.max_it_epoch:
+                        try:
+                            max_it = int(getattr(self.params.gnn, 'max_it_epoch', -1))
+                        except Exception:
+                            max_it = -1
+                        if max_it > 0 and val_it > max_it:
                             break
 
                     metrics['val/loss'] = val_loss / val_it
-                    metrics['val/avgprec'] = average_precision.compute().item()
-                    metrics['val/max_rec'] = maximum_recall.compute()[0].item()
+                    val_ap = average_precision.compute().item()
+                    mr_tuple = maximum_recall.compute()
+                    try:
+                        val_mr = float(mr_tuple[0].item())
+                        val_thr_at_prec = float(mr_tuple[1].item())
+                    except Exception:
+                        val_mr = float(mr_tuple if not torch.is_tensor(mr_tuple) else mr_tuple.item())
+                        val_thr_at_prec = 0.5
+                    metrics['val/avgprec'] = val_ap
+                    metrics['val/max_rec'] = val_mr
                     average_precision.reset()
                     maximum_recall.reset()
+
+                    # Print val confusion matrices after epoch
+                    try:
+                        v_scores = torch.cat(val_scores_epoch) if len(val_scores_epoch) > 0 else torch.tensor([])
+                        v_labels = torch.cat(val_labels_epoch) if len(val_labels_epoch) > 0 else torch.tensor([])
+                        tp, fp, tn, fn, pos, neg = _cm_counts(v_scores, v_labels, thr=0.50)
+                        tqdm.write(f"[VAL   CM] thr=0.50 -> TP:{tp} FP:{fp} TN:{tn} FN:{fn} (pos={pos}, neg={neg})")
+                        tp, fp, tn, fn, pos, neg = _cm_counts(v_scores, v_labels, thr=float(val_thr_at_prec))
+                        tqdm.write(f"[VAL   CM] thr@prec=1.0 ({val_thr_at_prec:.4f}) -> TP:{tp} FP:{fp} TN:{tn} FN:{fn}")
+                    except Exception:
+                        pass
             
             tqdm.write(f"Epoch {epoch}:")
             tqdm.write('train/avgprec: ' + str(metrics['train/avgprec']))
