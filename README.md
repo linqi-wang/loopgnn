@@ -21,7 +21,8 @@ If you find our work useful, please consider citing our paper:
 }
 ```
 
-## 🏗️ Installation
+## 🏗️ Installation 
+把GT参数等作为超参数了，同时修改了去除查询帧相邻帧的逻辑，原版是先和全库算相似度，再对矩阵里近邻位置置零，本地“预先排除”，没有参与 top-k 的资格，直接拿“去掉近邻后的库”去算相似度。
 We recommend following this routine to set up the repo:
 
 0️⃣ Clone the repository:
