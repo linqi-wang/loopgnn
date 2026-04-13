@@ -65,12 +65,14 @@ class NetVLADRansacEval:
         # 数据集（scene_wise）
         dataset_path = params.paths.data[params.main.dataset]
         test_scenes = params.data[params.main.dataset].test
+        stride = int(_get(params, 'preprocessing.keyframe_stride', 1))
         self.kf_data = TD2Keyframes(
             dataset_path,
             split="test",
             seqs=test_scenes,
             scene_wise=True,
             cross_seq_loops=params.preprocessing.cross_seq_loops["test"],
+            keyframe_stride=stride,
         )
         # 加载局部特征缓存（匹配+RANSAC用）
         self.kf_data.kp_method = self.kp_method

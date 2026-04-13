@@ -41,7 +41,7 @@ class TD2Keyframes(Dataset):
     :keyframes: list of tuples containing the paths to the left image, predicted pose, and ground truth pose files
     """
 
-    def __init__(self, folder: str, mode: str = "multi", kp_method: str = None, split: str = "train", dist_thresh: float = 0.2, angle_thresh: float = 18*np.pi/180, seqs: List[str] = [], cross_seq_loops: bool = False, scene_wise: bool = True) -> None:
+    def __init__(self, folder: str, mode: str = "multi", kp_method: str = None, split: str = "train", dist_thresh: float = 0.2, angle_thresh: float = 18*np.pi/180, seqs: List[str] = [], cross_seq_loops: bool = False, scene_wise: bool = True, keyframe_stride: int = 1) -> None:
         """
         Args:
             folder (str): The folder containing the dataset.
@@ -66,6 +66,11 @@ class TD2Keyframes(Dataset):
         self._img_height = 544 
         self.load_pred_poses = False
         self.kp_method = kp_method
+        # 关键帧下采样步长（>=1）：例如 3 表示每隔 3 帧取 1 帧
+        try:
+            self.keyframe_stride = max(1, int(keyframe_stride))
+        except Exception:
+            self.keyframe_stride = 1
 
         assert self.mode in ["single", "multi"], "Mode must be either 'single' or 'multi'."
         assert self.split in ["train", "test"], "Split must be either 'train' or 'test'."
@@ -173,6 +178,45 @@ class TD2Keyframes(Dataset):
         self.pred_pose_files.sort() if self.load_pred_poses else None
         self.gt_pose_files.sort()
         self.abs_gt_pose_files.sort()
+
+        # 统计：各序列原始帧数（抽稀前）
+        try:
+            def _parent_dir_name(p: str) -> str:
+                return os.path.basename(os.path.dirname(p))
+            raw_counts = {}
+            for f in self.left_image_files:
+                s = _parent_dir_name(f)
+                raw_counts[s] = raw_counts.get(s, 0) + 1
+            self.raw_counts_per_scene = raw_counts
+        except Exception:
+            self.raw_counts_per_scene = {}
+
+        # 可选：逐场景按步长下采样关键帧
+        if self.keyframe_stride > 1:
+            def _parent_dir_name(p: str) -> str:
+                return os.path.basename(os.path.dirname(p))
+            keep_idcs = []
+            for scene in self.sequences:
+                s = str(scene)
+                idcs = [i for i, f in enumerate(self.left_image_files) if _parent_dir_name(f) == s]
+                keep_idcs.extend(idcs[0:len(idcs):self.keyframe_stride])
+            keep_idcs = sorted(keep_idcs)
+            self.left_image_files = [self.left_image_files[i] for i in keep_idcs]
+            self.pred_pose_files = [self.pred_pose_files[i] for i in keep_idcs] if self.load_pred_poses else None
+            self.gt_pose_files = [self.gt_pose_files[i] for i in keep_idcs]
+            self.abs_gt_pose_files = [self.abs_gt_pose_files[i] for i in keep_idcs]
+
+        # 统计：各序列抽稀后的帧数
+        try:
+            def _parent_dir_name(p: str) -> str:
+                return os.path.basename(os.path.dirname(p))
+            after_counts = {}
+            for f in self.left_image_files:
+                s = _parent_dir_name(f)
+                after_counts[s] = after_counts.get(s, 0) + 1
+            self.after_stride_counts_per_scene = after_counts
+        except Exception:
+            self.after_stride_counts_per_scene = {}
 
         self.sample2scene = np.array([self.scene2id[f.split("/")[-2]] for f in self.left_image_files]) 
         #序列映射: sample2scene、scene_idx_offsets 用于在“全局索引”和“场景内索引”间转换

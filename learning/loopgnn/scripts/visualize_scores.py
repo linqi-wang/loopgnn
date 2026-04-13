@@ -115,7 +115,7 @@ def _infer_epoch_from_ckpt(path: str | None) -> str:
     return f"_ep{m.group(1)}" if m else ""
 
 
-@hydra.main(version_base=None, config_path="../../config", config_name="config_HAUD")
+@hydra.main(version_base=None, config_path="../../config", config_name="config_HAUD1")
 def main(params: DictConfig):
     # 从 OmegaConf 读取可视化参数，支持在配置文件或命令行覆盖（例如 +viz.split=test）
     def _get(path, default=None):

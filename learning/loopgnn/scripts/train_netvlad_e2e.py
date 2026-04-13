@@ -237,7 +237,8 @@ def export_descriptors(model: NetVLADEncoder, params: DictConfig, split: str, de
     model.eval()
     dataset_path = params.paths.data[params.main.dataset]
     seqs = params.data[params.main.dataset][split]
-    td = TD2Keyframes(dataset_path, split=split, seqs=seqs, scene_wise=True, cross_seq_loops=params.preprocessing.cross_seq_loops[split])
+    stride = int(getattr(params, 'preprocessing', {}).get('keyframe_stride', 1)) if hasattr(params, 'preprocessing') else 1
+    td = TD2Keyframes(dataset_path, split=split, seqs=seqs, scene_wise=True, cross_seq_loops=params.preprocessing.cross_seq_loops[split], keyframe_stride=stride)
 
     # image loader matching train transforms
     tx = tv.transforms.Compose(
@@ -298,6 +299,7 @@ def main(params: DictConfig):
         seqs=train_scenes,
         scene_wise=True,
         cross_seq_loops=False,
+        keyframe_stride=stride,
     )
     train_ds = NetVLADPairsDataset(td_train, img_size=cfg.img_size, max_pairs_per_scene=cfg.max_pairs_per_scene)
     train_loader = DataLoader(
@@ -379,7 +381,7 @@ def main(params: DictConfig):
         if (epoch + 1) % cfg.eval_every == 0 or (epoch + 1) == cfg.num_epochs:
             export_descriptors(model, params, split="test", device=device)
             # Wrap a light dataset-like object for compute_retrieval_recall
-            td_test = TD2Keyframes(dataset_path, split="test", seqs=test_scenes, scene_wise=True, cross_seq_loops=params.preprocessing.cross_seq_loops["test"])
+            td_test = TD2Keyframes(dataset_path, split="test", seqs=test_scenes, scene_wise=True, cross_seq_loops=params.preprocessing.cross_seq_loops["test"], keyframe_stride=stride)
             # Inject descriptors we just exported
             gdesc_path = os.path.join(_descriptor_dir(params), f"{params.main.dataset}_test_global_descriptors.pt")
             td_test.add_global_descriptors(torch.load(gdesc_path, weights_only=True))

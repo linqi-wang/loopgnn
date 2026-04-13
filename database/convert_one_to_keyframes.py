@@ -202,12 +202,12 @@ def process_sequence(
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Convert database/1 sequences to LoopGNN keyframes")
+    parser = argparse.ArgumentParser(description="Convert database/HAUD sequences to LoopGNN keyframes")
     parser.add_argument("sequence", type=str, help="Sequence id (e.g., '21')")
     parser.add_argument(
         "--base-dir",
         type=Path,
-        default=Path("/home/wxm/Loopgnn/database/1"),
+        default=Path("/home/wxm/Loopgnn/data/1"),
         help="Base directory containing sequences and pose txt files",
     )
     parser.add_argument(

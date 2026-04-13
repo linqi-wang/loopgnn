@@ -57,6 +57,14 @@ class VLAD:
             Proceedings of the IEEE conference on Computer Vision and 
             Pattern Recognition. 2013.
     """
+    # 说明：
+    # 本类在训练/推理阶段承担“把一张图的局部描述子聚合成一个全局向量”的工作。
+    # 典型流程：
+    #   1) fit()：用训练集的局部描述子做 KMeans 聚类，得到聚类中心（视觉词典）。
+    #   2) generate_res_vec()：计算每个描述子到各聚类中心的残差（q-c）。
+    #   3) generate()：按 hard/soft 分配，把同一簇的残差向量相加得到 VLAD；最后 L2 归一化。
+    #   4) generate_multi() / fit_and_generate()：批量处理多张图并堆叠结果。
+    # 设计目标：在保证数值稳定的同时，减少磁盘与显存的搬运开销；因此增加了设备对齐逻辑与磁盘缓存。
     def __init__(self, num_clusters: int, 
                 desc_dim: Union[int, None]=None, 
                 intra_norm: bool=True, norm_descs: bool=True, 
@@ -180,6 +188,9 @@ class VLAD:
                             [num_train_desc, desc_dim]. If None, then
                             caching should be valid (else ValueError).
         """
+        # 功能：训练 VLAD 的聚类中心（视觉词典）。
+        # - 若 cache_dir 下已有 c_centers.pt，则直接加载并复用（保持与缓存一致）。
+        # - 否则用 fast_pytorch_kmeans 拟合聚类中心并保存。
         # Clustering to create vocabulary
         # fast_pytorch_kmeans 提供 GPU 加速的 KMeans 实现。
         self.kmeans = fpk.KMeans(self.num_clusters, mode=self.mode)
@@ -234,6 +245,9 @@ class VLAD:
             - train_vlads:  The VLAD vectors of all training images.
                             Shape: [num_imgs, num_clusters*desc_dim]
         """
+        # 功能：一步完成“拟合 + 批量生成”。
+        # - 先把所有图片的局部描述子展平（n*k, d）去拟合聚类中心；
+        # - 再逐图 generate()，堆叠成 [n_img, C*D]。
         # Generate vocabulary
         # 首先将所有图像的描述子展平到同一列表，再调用 fit 构建聚类中心。
         all_descs = ein.rearrange(train_descs, "n k d -> (n k) d")
@@ -261,6 +275,11 @@ class VLAD:
             Returns:
             - n_vlas:   Normalized VLAD: [num_clusters*desc_dim]
         """
+        # 功能：对“单张图”的局部描述子构建 VLAD 向量。
+        # 关键步骤：
+        #  - generate_res_vec() 得到残差张量 residuals[q, c, d]；
+        #  - hard/soft 两种分配策略把残差在簇内求和；
+        #  - 最后返回 C*D 的一维向量（默认经过 intra-norm）。
         residuals = self.generate_res_vec(query_descs, cache_id)
         # 准备用于聚类分配/相似度计算的浮点描述子（不影响上游传入的对象）
         if isinstance(query_descs, np.ndarray):
@@ -273,6 +292,7 @@ class VLAD:
         # 这里使用扁平向量存储每个聚类的累积残差，后续会按照 (cluster, dim) 块填充。
         un_vlad = torch.zeros(self.num_clusters * self.desc_dim)
         if self.vlad_mode == 'hard':
+            # 硬分配：每个 q 选择距离最近的聚类中心 c，累加 residuals[q, c, :]
             # Get labels for assignment of descriptors
             if cache_id is not None and self.can_use_cache_vlad() \
                     and os.path.isfile(
@@ -297,6 +317,7 @@ class VLAD:
                     cd_sum = F.normalize(cd_sum, dim=0)
                 un_vlad[k*self.desc_dim:(k+1)*self.desc_dim] = cd_sum
         else:       # Soft cluster assignment
+            # 软分配：用 cos 相似度经 softmax 得到 [q, c] 权重，再加权 residuals 后按 c 求和。
             # Cosine similarity: 1 = close, -1 = away
             if cache_id is not None and self.can_use_cache_vlad() \
                     and os.path.isfile(
@@ -390,6 +411,11 @@ class VLAD:
             Returns:
             - residuals:    Residual vector: shape [n_q, n_c, d]
         """
+        # 功能：把 [q, d] 的局部描述子与聚类中心 [c, d] 做两两相减，得到残差 [q, c, d]。
+        # 细节：
+        #  - 支持 numpy/torch 输入，必要时转换为 float32 torch.Tensor；
+        #  - 可选 L2 归一化；
+        #  - 与 generate() 一致地做设备对齐，避免 CPU/GPU 混用。
         assert self.kmeans is not None
         assert self.c_centers is not None
         # Compute residuals (all query to cluster): [q, c, d]
@@ -460,11 +486,11 @@ class VLAD:
         return res
     
 
-def get_top_k_recall(top_k: List[int], db: torch.Tensor, 
-        qu: torch.Tensor, gt_pos: np.ndarray, method: str="cosine", 
-        norm_descs: bool=True, use_gpu: bool=False, 
-        use_percentage: bool=True, sub_sample_db: int=1, 
-        sub_sample_qu: int=1) -> Tuple[np.ndarray, np.ndarray, dict]:
+def get_top_k_recall(top_k: List[int], db: torch.Tensor,
+        qu: torch.Tensor, gt_pos: np.ndarray, method: str = "cosine",
+        norm_descs: bool = True, use_gpu: bool = False,
+        use_percentage: bool = True, sub_sample_db: int = 1,
+        sub_sample_qu: int = 1) -> Tuple[np.ndarray, np.ndarray, dict]:
     """
         Given a database and query (or queries), get the top 'k'
         retrievals (closest in database for each query) as indices (in
@@ -503,8 +529,21 @@ def get_top_k_recall(top_k: List[int], db: torch.Tensor,
                         values are the recall (number or percentage)
                         of correct retrievals for queries.
     """
+    # 功能：用 Faiss 在 db 中找到每个 query 的前 k 个近邻，并按照 numpy 的 gt_pos 计算 recall。
+    # 关键点：
+    #  - 根据 use_gpu 决定把 db/qu 放到 cuda 或 cpu，保持与 Faiss 索引一致；
+    #  - index.search 返回的结果若是 torch.Tensor，需要 .cpu().numpy() 后再用于 numpy 的 gt_pos；
+    #  - k_req 取 top_k 的最大值，避免重复检索。
+    # 确保 db/qu 为 torch.Tensor，并移动到目标设备（Faiss 要求张量与索引在同一设备）。
+    if not torch.is_tensor(db):
+        db = torch.as_tensor(db)
+    if not torch.is_tensor(qu):
+        qu = torch.as_tensor(qu)
     if len(qu.shape) == 1:
         qu = qu.unsqueeze(0)
+    target_device = 'cuda' if (use_gpu and torch.cuda.is_available()) else 'cpu'
+    db = db.to(target_device, dtype=torch.float32, non_blocking=True)
+    qu = qu.to(target_device, dtype=torch.float32, non_blocking=True)
     if norm_descs:
         db = F.normalize(db)
         qu = F.normalize(qu)
@@ -515,7 +554,7 @@ def get_top_k_recall(top_k: List[int], db: torch.Tensor,
         index = faiss.IndexFlatL2(D)
     else:
         raise NotImplementedError(f"Method: {method}")
-    if use_gpu:
+    if use_gpu and torch.cuda.is_available():
         try:
             res = faiss.StandardGpuResources()
             # 限制临时显存（默认约 1.5GB 太大，容易 OOM）
@@ -533,7 +572,7 @@ def get_top_k_recall(top_k: List[int], db: torch.Tensor,
         except Exception as e:
             print("[warn] Faiss GPU index failed; using CPU index:", e)
             use_gpu = False
-    # Get the max(top-k) retrieval (cap at GPU k-select limit)
+    # 建索引并检索：GPU 情况下受 2048 的 k-select 上限约束。
     index.add(db)
     k_req = max(top_k)
     if use_gpu:
@@ -547,9 +586,12 @@ def get_top_k_recall(top_k: List[int], db: torch.Tensor,
     # print(f"DEBUG INFO: Max index in indices: {indices.max()}")
     # print(f"DEBUG INFO: indices sample: {indices[0]}")
 
+    # 转为 numpy 以便用 numpy 的 gt_pos 做索引与统计。
+    idx_np = indices.detach().cpu().numpy() if torch.is_tensor(indices) else indices
     for k in top_k:
-        recalls[k] = np.sum(gt_pos[indices[:,:k]]) / min(np.sum(gt_pos), k)
-    return distances, indices, recalls
+        recalls[k] = np.sum(gt_pos[idx_np[:, :k]]) / min(np.sum(gt_pos), k)
+    dist_np = distances.detach().cpu().numpy() if torch.is_tensor(distances) else distances
+    return dist_np, idx_np, recalls
 
 # def compute_cosine_sim(qu: torch.Tensor, db: torch.Tensor, norm_descs: bool=True):
 #     if len(qu.shape) == 1:
@@ -562,6 +604,9 @@ def get_top_k_recall(top_k: List[int], db: torch.Tensor,
 
 
 def compute_cosine_sim(qu: torch.Tensor, db: torch.Tensor, method: str = "cosine", use_gpu: bool = False, norm_descs: bool = True, k: int | None = None):
+    """在 db 中查询 qu 的前 k 个近邻（按余弦或 L2），返回 (distances, indices)。
+    注意：本函数仅做“单次批量检索”，不含 GT 统计。设备选择逻辑与上面的 get_top_k_recall 一致。
+    """
     if len(qu.shape) == 1:
         qu = qu.unsqueeze(0)
     if norm_descs:
@@ -623,6 +668,22 @@ def compute_retrieval_recall(dataset, eval_ratios: List[float] = [0.01, 0.02, 0.
 
     gpu_failed_once = False
     if scene_wise:
+        # Robust offsets: derive per-scene offsets directly from lengths
+        # instead of trusting dataset.scene_idx_offsets, which may be
+        # stale if the on-disk frames were trimmed/renumbered after a
+        # previous cache was created. This mirrors the order used by
+        # TD2Keyframes.generate_descriptors (concatenate per scene).
+        try:
+            len_per_scene = [len(dataset.keyframes[s]) for s in range(len(dataset.keyframes))]
+        except Exception:
+            # Fallback when keyframes is a dict
+            try:
+                keys = sorted(list(dataset.keyframes.keys()))
+                len_per_scene = [len(dataset.keyframes[k]) for k in keys]
+            except Exception:
+                len_per_scene = []
+        import numpy as _np
+        cum_offsets = _np.cumsum([0] + (len_per_scene if len_per_scene else [0])).tolist()
         # 按场景独立评估，避免把 2D 的 gt_loop_matrix 当作 1D 向量导致统计异常
         for scene_idx in range(len(dataset.keyframes)):
             scene_len = len(dataset.keyframes[scene_idx])
@@ -634,11 +695,11 @@ def compute_retrieval_recall(dataset, eval_ratios: List[float] = [0.01, 0.02, 0.
                 eval_threshs = [min(t, 2048) for t in eval_threshs]
 
             # 从全局描述子中切出当前场景的片段
-            # 依赖 TD2Keyframes/NCLTKeyframes 暴露的 scene_idx_offsets
+            # 依照场景长度累积计算偏移，避免 scene_idx_offsets 失配
             try:
-                offset = dataset.scene_idx_offsets[scene_idx]
+                offset = cum_offsets[scene_idx]
             except Exception:
-                # 回退：若无 offset，假设各场景连续堆叠，按前面场景长度累加
+                # 最后兜底：按前面场景长度累加
                 offset = sum(len(dataset.keyframes[s]) for s in range(scene_idx))
             db = dataset.global_desc[offset: offset + scene_len]
 

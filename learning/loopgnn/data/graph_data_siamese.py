@@ -34,13 +34,26 @@ class GraphDatasetSiamese(torch_geometric.data.Dataset):
         self.kp_method = self.params.main.kp_method
         self.desc_dim = self.params.preprocessing.kp[self.kp_method].desc_dim
 
+        # Read GT loop thresholds from config (degrees -> radians)
+        try:
+            _dist_m = float(getattr(self.params.preprocessing.gt_loop, 'dist_thresh_m', 0.2))
+        except Exception:
+            _dist_m = 0.2
+        try:
+            _ang_deg = float(getattr(self.params.preprocessing.gt_loop, 'angle_thresh_deg', 18.0))
+        except Exception:
+            _ang_deg = 18.0
+        _ang_rad = _ang_deg * (np.pi / 180.0)
+
         if params.main.dataset == "td2":
             self.kf_data = TD2Keyframes(self.dataset_path, 
                                         kp_method=self.kp_method,
                                         split=self.split, 
                                         seqs=self.scenes, 
                                         cross_seq_loops=self.cross_seq_loops, 
-                                        scene_wise=self.scene_wise)
+                                        scene_wise=self.scene_wise,
+                                        dist_thresh=_dist_m,
+                                        angle_thresh=_ang_rad)
         elif params.main.dataset == "nclt":
             self.kf_data = NCLTKeyframes(self.dataset_path, 
                                          kp_method=self.kp_method,

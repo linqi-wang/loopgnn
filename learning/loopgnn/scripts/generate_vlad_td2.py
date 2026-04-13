@@ -49,16 +49,19 @@ def main(params: DictConfig):
     # print("cross_seq_loops train:", params.preprocessing.cross_seq_loops["train"])
     # print("cross_seq_loops test:", params.preprocessing.cross_seq_loops["test"])
 
+    stride = int(getattr(params.preprocessing, 'keyframe_stride', 1))
     data_train = TD2Keyframes(dataset_path, 
                               split="train", 
                               seqs=train_scenes, 
                               scene_wise=params.preprocessing.scene_wise["train"], 
-                              cross_seq_loops=params.preprocessing.cross_seq_loops["train"])
+                              cross_seq_loops=params.preprocessing.cross_seq_loops["train"],
+                              keyframe_stride=stride)
     data_test = TD2Keyframes(dataset_path, 
                              split="test", 
                              seqs=test_scenes, 
                              scene_wise=params.preprocessing.scene_wise["test"], 
-                             cross_seq_loops=params.preprocessing.cross_seq_loops["test"])
+                             cross_seq_loops=params.preprocessing.cross_seq_loops["test"],
+                             keyframe_stride=stride)
 
     # print("len(data_train.keyframes):", len(data_train.keyframes))
     # print("len(data_test.keyframes):", len(data_test.keyframes))

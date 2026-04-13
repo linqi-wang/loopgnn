@@ -179,7 +179,7 @@ class TransConv(torch.nn.Module):
             x = F.elu(self.gconvs[i](x, edge_index))
             x = F.dropout(x, p=self.dropout, training=self.training)
         return x
-        
+#把输入范围 [-3, 3] 映射到 [0.1, 0.9],解决sigmoid的饱和问题（temperature）        
 def tempsigmoid(x):
     nd=3.0 
     temp=nd/torch.log(torch.tensor(9.0)) 

@@ -16,19 +16,21 @@ main:
   recompute_desc: false
   recompute_vlad_sim: true
 data:
-  # HAUD:
-  #   train:
-  #     - "sequence_01"
-  #     - "sequence_02"
-  #     - "sequence_03"
-  #     - "sequence_04"
-  #     - "sequence_05"
-  #     - "sequence_06"
-  #     - "sequence_07"
-  #   test:
-  #     - "sequence_08"
-  #     - "sequence_09"
-  #     - "sequence_10"
+  HAUD:
+    train:
+      - "sequence_01"
+      - "sequence_02"
+      - "sequence_03"
+      - "sequence_04"
+      - "sequence_10"
+      - "sequence_06"
+      - "sequence_07"
+    test:
+      - "sequence_08"
+      - "sequence_09"
+      - "sequence_05"
+
+    intrinsics: [356.9395, 0.0, 336.8249, 0.0, 356.9283, 197.6402, 0.0, 0.0, 1.0]
   HAUD1:
     train:
       - "21"
@@ -40,24 +42,33 @@ data:
       - "29"
       - "24"
       - "32"
-      # - "35"
-      # - "37"
+    # - "35"
+    # - "37"
+      
     test:
+      - "34"
+      - "36"
+      - "39"
       #- "22"
       #- "27"
       #- "28"
-      # - "33"
-      - "34"
-      - "36"
+      #- "33
       #- "38"                                                                              
       #- "40"
-      - "39"
     intrinsics: [356.9395, 0.0, 336.8249, 0.0, 356.9283, 197.6402, 0.0, 0.0, 1.0]
-preprocessing:局部描述子互检后保留的最小余弦相似度，数值越高越严
-  retrieval_ratio: 0.02 #[0.01, 0.02]
+preprocessing:
+  retrieval_ratio: 0.01 #[0.01, 0.02]
+  # 关键帧步长：>=1。例：3 表示每隔 3 帧取 1 帧（VLAD 粗筛/导出等都会应用）
+  keyframe_stride: 1               
+  # VLAD 检索时移除查询帧前后多少帧（抑制近邻），<=0 表示不移除
+  vicinal_window: 20
+  # 回环 GT 阈值（用于 TD2Keyframes 构造 gt_loop_matrix）
+  gt_loop:
+    dist_thresh_m: 0.2 #0.2
+    angle_thresh_deg: 18 #18
   remove_vicinal_kf:
     train: true
-    test: true
+    test: false
   img_size: 512
   kp:
     orb:
@@ -96,26 +107,27 @@ preprocessing:局部描述子互检后保留的最小余弦相似度，数值越
       vlad_dist_mode: cosine
       vlad_mode: hard
       vlad_clusters: 512
-  vlad_dist_mode: cosine
-  vlad_mode: hard
+  # vlad_dist_mode: cosine
+  # vlad_mode: hard
   cross_seq_loops:
     train: true
     test: false
   scene_wise:
-    train: false 
+    train: false
     test: true
 gnn:
   edge_feat_dim: 16
   node_feat_dim: 256
   hidden_feat_dim: 256
-  depth: 0
+  depth: 6
   batch_size: 2
   accum_steps: 4
   lr: 5e-5 #1e-4
   weight_decay: 1e-4
   num_epochs: 20
   # 正样本加权（BCE 权重），>1 增强正例损失；保留默认 1.0 不改变原行为
-  pos_weight: 1.0
+  pos_weight: 1
+
   beta_low: 0.9
   beta_high: 0.999
   aggr: max
@@ -126,10 +138,10 @@ gnn:
   save_checkpoint: true
   # 训练/验证每轮最大迭代步；<=0 表示不截断一整轮
   max_it_epoch: -1
-  min_cossim: 0.82
+  min_cossim: 0.82 #未使用
   geometry: false
-  topk_matches: 500
-  loop_weight: 20.0
+  # topk_matches: 500
+  loop_weight: 0.2
   optimizer: adamw
   scheduler:
     type: reduce_on_plateau

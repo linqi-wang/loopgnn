@@ -88,9 +88,9 @@ def interpolate_pose(ts_query, ts_gt, trans_gt, quat_gt):
 
 def process_sequence(
     sequence: str,
-    base_dir: Path = Path("/home/wxm/Loopgnn/database/HAUD"),
+    base_dir: Path = Path("/home/wxm/database/HAUD -Datasets"),
     cam: str = "cam0",
-    output_root: Path = Path("/home/wxm/Loopgnn/data/HAUD"),
+    output_root: Path = Path("/home/wxm/data/HAUD"),
 ):
     """
     Convert images + TUM ground truth into LoopGNN style keyframe files.
@@ -108,7 +108,7 @@ def process_sequence(
     # Map camera alias to actual filename prefix in HAUD (left/right).
     camera_prefix = {"cam0": "left", "cam1": "right"}.get(cam, cam)
 
-    image_dir = base_dir / "RawDataFiles" / sequence
+    image_dir = base_dir / "RawImage" / sequence
     if not image_dir.exists():
         raise FileNotFoundError(f"Image folder not found: {image_dir}")
 
@@ -148,4 +148,4 @@ def process_sequence(
 
 
 if __name__ == "__main__":
-    process_sequence("sequence_09")
+    process_sequence("sequence_10")

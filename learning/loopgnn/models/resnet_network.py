@@ -149,7 +149,7 @@ class LoopGNN(nn.Module):
         self.depth = params.gnn.depth
         self.node_feat_dim = params.gnn.node_feat_dim
         # K 是相机内参矩阵，这里读取后未直接使用，可用于扩展几何相关模块
-        self.K =
+        self.K = torch.tensor(params.data[params.main.dataset].intrinsics).reshape(3,3)
         self.kp_method = params.main.kp_method
         # num_kp / desc_dim 表示每帧保留的关键点数量及其描述子维度，图像分支不依赖该信息
         # 但保留读取逻辑有助于与关键点分支共享同一配置结构

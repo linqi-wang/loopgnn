@@ -14,5 +14,5 @@ data:
   td2: /home/wxm/Loopgnn2/data/td2
   nclt: /data/nclt/
   RUT_RT: /home/wxm/Loopgnn2/data/RUT_RT
-  HAUD: /home/wxm/Loopgnn2/data/HAUD
+  HAUD: /home/wxm/data/HAUD
   HAUD1: /home/wxm/data/HAUD1

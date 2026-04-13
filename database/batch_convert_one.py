@@ -14,7 +14,7 @@ def parse_range(spec: str):
 def main():
     parser = argparse.ArgumentParser(description="Batch convert sequences in database/1 to LoopGNN keyframes")
     parser.add_argument("sequences", type=str, nargs="?", default="21-40", help="Sequence id(s), e.g. '21-40' or '21 22 23'")
-    parser.add_argument("--base-dir", type=Path, default=Path("/home/wxm/Loopgnn/database/1"))
+    parser.add_argument("--base-dir", type=Path, default=Path("/home/wxm/Loopgnn/database/1"), help="Base directory containing sequences and pose txt files")
     parser.add_argument("--image-subdir", type=str, default="image_2")
     parser.add_argument("--output-root", type=Path, default=Path("/home/wxm/Loopgnn/data/HAUD1"))
     parser.add_argument("--cam", type=str, default="cam0")
