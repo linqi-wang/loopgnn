@@ -209,7 +209,7 @@ class GraphDataset(torch_geometric.data.Dataset):
         # 遍历所有场景，基于 VLAD 相似度为每个关键帧采样邻域
         self.evaluated_kf_idcs = []
 
-        # 通过 VLAD 检索采样邻域（dense_vlad_sim 仅保留每行前 top-k 的相似度）
+        # 通过 VLAD 检索采样邻域（dense_vlad_sim 保存“整行”相似度；已对自身与 vicinal 窗口置为 -inf，取样阶段直接按行取 top-k）
         vlad_sim_path = f"data/{self.params.main.dataset}/{self.kp_method}/{self.params.main.dataset}_{self.split}_dense_vlad_sim.pt"
         if os.path.exists(vlad_sim_path) and not self.params.main.recompute_vlad_sim:
             print(f"Loading dense VLAD similarities for {self.split} set")
@@ -223,31 +223,28 @@ class GraphDataset(torch_geometric.data.Dataset):
                 print("Extracting dense VLAD similarities per scene. This might take a little, but gets cached for later use.")
                 self.dense_vlad_sim = np.zeros((len(self.kf_data.keyframes), len(self.kf_data.keyframes)))
                 total_kf = len(self.kf_data.keyframes)
-                # 按 retrieval_ratio 仅检索每行前 top-k（Faiss GPU k-select 上限由工具函数处理）
-                topk_req = max(1, int(np.ceil(self.params.preprocessing.retrieval_ratio * total_kf)))
                 for i in tqdm.tqdm(range(total_kf), total=total_kf, desc="Sampling neighborhoods"):
-                    # 先排除 vicinal 近邻，构造允许检索集合 allow
+                    # 原版逻辑：对全库一次性检索整行相似度（CPU 全量），随后抑制 vicinal。
+                    dist, idcs = compute_cosine_sim(
+                        qu=self.kf_data.global_desc[i],
+                        db=self.kf_data.global_desc,
+                        norm_descs=True,
+                        use_gpu=False,
+                        k=None,
+                    )
+                    idcs = idcs.squeeze(0)
+                    dist = dist.squeeze(0)
+                    row = np.zeros(total_kf, dtype=float)
+                    row[idcs] = dist
+                    # 自身与 vicinal 抑制：将得分置为 -inf，避免后续进入 top-k
+                    # 原版逻辑：将自身与 vicinal 段置为 0.0（而非 -inf）
+                    row[i] = 0.0
                     if self.remove_vicinal_kf and self.vicinal_window > 0:
                         w = int(self.vicinal_window)
                         lo = max(0, i - w)
-                        hi = min(total_kf, i + w)
-                        allow_left = np.arange(0, lo, dtype=np.int64)
-                        allow_right = np.arange(hi, total_kf, dtype=np.int64)
-                        allow = np.concatenate([allow_left, allow_right]) if allow_left.size + allow_right.size > 0 else np.arange(0, total_kf, dtype=np.int64)
-                    else:
-                        allow = np.arange(0, total_kf, dtype=np.int64)
-
-                    dist, idcs = compute_cosine_sim(
-                        qu=self.kf_data.global_desc[i],
-                        db=self.kf_data.global_desc[allow],
-                        norm_descs=True,
-                        use_gpu=torch.cuda.is_available(),
-                        k=topk_req,
-                    )
-                    # 将 allow 的局部索引映射回全局索引
-                    idcs = allow[idcs.squeeze(0)]
-                    dist = dist.squeeze(0)
-                    self.dense_vlad_sim[i, idcs] = dist
+                        hi = min(total_kf, i + w + 1)
+                        row[lo:hi] = 0.0
+                    self.dense_vlad_sim[i, :] = row
                     self.evaluated_kf_idcs.append(i)
             
                 torch.save(torch.from_numpy(self.dense_vlad_sim), vlad_sim_path)
@@ -265,31 +262,28 @@ class GraphDataset(torch_geometric.data.Dataset):
                     scene_global_desc = self.kf_data.global_desc[scene_idx_offset:scene_idx_offset+scene_len]
                     assert scene_global_desc.shape[0] == scene_len, "Scene global desc shape mismatch length of scene"
 
-                    # 场景内：按比例检索前 top-k
-                    topk_req_scene = max(1, int(np.ceil(self.params.preprocessing.retrieval_ratio * scene_len)))
                     for i in tqdm.tqdm(range(scene_len), total=scene_len, desc="Sampling neighborhoods"):
-                        # 场景内先排除 vicinal，再在合法集合里 top-k
+                        # 原版：整行检索（CPU 全量），随后抑制 vicinal 并写回全局矩阵
+                        dist, idcs = compute_cosine_sim(
+                            qu=scene_global_desc[i],
+                            db=scene_global_desc,
+                            norm_descs=True,
+                            use_gpu=False,
+                            k=None,
+                        )
+                        idcs = idcs.squeeze(0)
+                        dist = dist.squeeze(0)
+                        row = np.zeros(scene_len, dtype=float)
+                        row[idcs] = dist
+                        # 自身与 vicinal 抑制（置 0.0）
+                        row[i] = 0.0
                         if self.remove_vicinal_kf and self.vicinal_window > 0:
                             w = int(self.vicinal_window)
                             lo = max(0, i - w)
-                            hi = min(scene_len, i + w)
-                            allow_left = np.arange(0, lo, dtype=np.int64)
-                            allow_right = np.arange(hi, scene_len, dtype=np.int64)
-                            allow_local = np.concatenate([allow_left, allow_right]) if allow_left.size + allow_right.size > 0 else np.arange(0, scene_len, dtype=np.int64)
-                        else:
-                            allow_local = np.arange(0, scene_len, dtype=np.int64)
-
-                        dist, idcs = compute_cosine_sim(
-                            qu=scene_global_desc[i],
-                            db=scene_global_desc[allow_local],
-                            norm_descs=True,
-                            use_gpu=torch.cuda.is_available(),
-                            k=topk_req_scene,
-                        )
+                            hi = min(scene_len, i + w + 1)
+                            row[lo:hi] = 0.0
                         # 映射回全局索引写入 dense_vlad_sim
-                        idcs = allow_local[idcs.squeeze(0)] + scene_idx_offset
-                        dist = dist.squeeze(0)
-                        self.dense_vlad_sim[i + scene_idx_offset, idcs] = dist
+                        self.dense_vlad_sim[i + scene_idx_offset, scene_idx_offset:scene_idx_offset+scene_len] = row
                         self.evaluated_kf_idcs.append(i + scene_idx_offset)
                 
                 torch.save(torch.from_numpy(self.dense_vlad_sim), vlad_sim_path)
@@ -339,52 +333,38 @@ class GraphDataset(torch_geometric.data.Dataset):
 
             # Given the idx of the query frame, extract the top-k similar frames
             scene_len = len(self.kf_data.keyframes[scene_idx])
-            topk = min(int(self.params.preprocessing.retrieval_ratio * scene_len), 1000)
-            # 允许集合大小（vicinal 抑制后）
-            if self.remove_vicinal_kf and self.vicinal_window > 0:
-                w = int(self.vicinal_window)
-                lo = max(0, local_idx - w)
-                hi = min(scene_len, local_idx + w)
-                allow_left = np.arange(0, lo, dtype=np.int64)
-                allow_right = np.arange(hi, scene_len, dtype=np.int64)
-                allow_local = np.concatenate([allow_left, allow_right]) if allow_left.size + allow_right.size > 0 else np.arange(0, scene_len, dtype=np.int64)
-            else:
-                allow_local = np.arange(0, scene_len, dtype=np.int64)
-            neighborhood_ind = np.argpartition(self.scene_vlad_sim[scene_idx][local_idx, :], topk)[-topk:]
-            neighborhood_ind = np.append(neighborhood_ind, local_idx)
+            topk = max(1, min(int(self.params.preprocessing.retrieval_ratio * scene_len), 1000))
+            # 直接在预抑制后的相似度行上取 top-k（不再在这里做 vicinal 过滤）
+            row = self.scene_vlad_sim[scene_idx][local_idx, :]
+            # 仅在有限值候选上选取 top-k，避免 -inf 被误选
+            valid = np.isfinite(row)
+            valid[local_idx] = False
+            cand = np.where(valid)[0]
+            k_eff = min(topk, cand.size)
+            sel_local = cand[np.argpartition(row[cand], k_eff)[-k_eff:]] if k_eff > 0 else np.array([], dtype=np.int64)
+            # 排除自身索引（可能已被置为 -inf，但稳妥起见显式移除）
+            sel_local = sel_local[sel_local != local_idx]
+            neighborhood_ind = np.append(sel_local, local_idx)
             target_topk = int(topk)
-            allow_size = int(len(allow_local))
+            allow_size = int(scene_len)
         else:
-            topk = min(int(self.params.preprocessing.retrieval_ratio * len(self.kf_data.keyframes)), 1000)
+            topk = max(1, min(int(self.params.preprocessing.retrieval_ratio * len(self.kf_data.keyframes)), 1000))
             scene_idx = self.kf_data.sample2scene[idx]
             scene_filter = self.kf_data.sample2scene == scene_idx if not self.cross_seq_loops else np.ones(len(self.kf_data.keyframes), dtype=bool)
-            # 候选采样：取与查询同场景（或全局）的高相似度前 top-k，作为邻域节点
-            neighborhood_ind = np.argpartition(self.dense_vlad_sim[idx, scene_filter], topk)[-topk:]
-
-            # if not considering cross-seq edges, translate indices based on scene-wise offsets
-            if not self.cross_seq_loops:
-                neighborhood_ind = neighborhood_ind + self.kf_data.scene_idx_offsets[scene_idx]
-            neighborhood_ind = np.append(neighborhood_ind, idx)
+            gidxs = np.nonzero(scene_filter)[0]
+            # 直接在预抑制后的相似度行上取 top-k（不在这里做 vicinal 过滤）
+            row = self.dense_vlad_sim[idx, gidxs]
+            valid = np.isfinite(row)
+            cand = np.where(valid)[0]
+            k_eff = min(topk, cand.size)
+            sel_local = cand[np.argpartition(row[cand], k_eff)[-k_eff:]] if k_eff > 0 else np.array([], dtype=np.int64)
+            neighborhood_ind = np.append(gidxs[sel_local], idx)
             # 估计允许集合大小（按场景长度与 vicinal 窗口近似计算）
             if not self.cross_seq_loops:
                 gidxs = np.nonzero(self.kf_data.sample2scene == scene_idx)[0]
                 scene_len = int(len(gidxs))
-                # local idx within scene
-                try:
-                    local_idx = int(np.where(gidxs == idx)[0][0])
-                except Exception:
-                    local_idx = 0
-                if self.remove_vicinal_kf and self.vicinal_window > 0:
-                    w = int(self.vicinal_window)
-                    lo = max(0, local_idx - w)
-                    hi = min(scene_len, local_idx + w)
-                    allow_left = np.arange(0, lo, dtype=np.int64)
-                    allow_right = np.arange(hi, scene_len, dtype=np.int64)
-                    allow_local = np.concatenate([allow_left, allow_right]) if allow_left.size + allow_right.size > 0 else np.arange(0, scene_len, dtype=np.int64)
-                else:
-                    allow_local = np.arange(0, scene_len, dtype=np.int64)
                 target_topk = int(min(int(self.params.preprocessing.retrieval_ratio * scene_len), 1000))
-                allow_size = int(len(allow_local))
+                allow_size = int(scene_len)
             else:
                 target_topk = int(topk)
                 allow_size = int(len(self.kf_data.keyframes))

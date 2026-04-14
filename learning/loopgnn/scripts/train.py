@@ -222,7 +222,8 @@ class LoopGNNTrainer:
                     # 数值稳定性：若出现 NaN，直接将当步损失置 0 跳过（常见于上游输入异常或极端溢出）。
                     if torch.isnan(pred_scores).any():
                         print("observed NaNs in network output")
-                        binary_loss = 0.0
+                        # Keep a tensor scalar to ensure .item() and backward() are valid
+                        binary_loss = torch.tensor(0.0, device=pred_scores.device, requires_grad=True)
                     else:
                         loop_w = float(getattr(self.params.gnn, 'loop_weight', 1.0))
                         # positive class weighting for BCE on edges and query-edges
@@ -438,7 +439,9 @@ class LoopGNNTrainer:
                                     pass
                             
                         else:
-                            print(f"observed NaNs in network output {torch.isnan(pred_scores).any()}, {torch.isnan(data.y).any()}")
+                            # NaN encountered: skip metric updates and use zero loss tensor for logging
+                            print("observed NaNs in validation output; using zero loss for this batch")
+                            binary_loss = torch.tensor(0.0, device=pred_scores.device)
                         # 验证阶段只进行正向与指标统计，确保与论文报告的 AP/Recall 数值对齐。
 
                         loss = binary_loss
