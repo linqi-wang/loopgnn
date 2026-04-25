@@ -51,6 +51,7 @@ GraphDataset 模块(用于 PyTorch Geometric 的图数据集)
 # torch.cuda.empty_cache()
 # torch.cuda.memory_summary(device=None, abbreviated=False)
 import os
+import cv2
 from typing import Dict, List
 
 import numpy as np
@@ -81,6 +82,19 @@ class GraphDataset(torch_geometric.data.Dataset):
         self.scene_wise = self.params.preprocessing.scene_wise[self.split]
         self.kp_method = self.params.main.kp_method
         self.desc_dim = self.params.preprocessing.kp[self.kp_method].desc_dim
+        # 三帧融合配置（默认关闭）
+        tf = getattr(self.params.preprocessing, 'temporal_fuse', None)
+        self.tf_enable = bool(getattr(tf, 'enable', False)) if tf is not None else False
+        self.tf_size = int(getattr(tf, 'size', 3)) if tf is not None else 3
+        self.tf_center_bias = float(getattr(tf, 'center_bias', 0.5)) if tf is not None else 0.5
+        self.tf_severe_pct = float(getattr(tf, 'severe_pct', 0.10)) if tf is not None else 0.10
+        self.tf_low_pct = float(getattr(tf, 'low_pct', 0.30)) if tf is not None else 0.30
+        self.tf_neighbor_zero = bool(getattr(tf, 'neighbor_zero_on_severe', True)) if tf is not None else True
+        self.tf_center_floor = float(getattr(tf, 'center_severe_floor_frac', 0.2)) if tf is not None else 0.2
+        self.tf_low_factor = float(getattr(tf, 'low_factor', 0.6)) if tf is not None else 0.6
+        self.tf_quota_strategy = str(getattr(tf, 'quota_strategy', 'score_then_norm')) if tf is not None else 'score_then_norm'
+        self.tf_use_point_scores = bool(getattr(tf, 'use_point_scores', True)) if tf is not None else True
+        self.tf_fallback = str(getattr(tf, 'fallback_if_all_blurry', 'center_only')) if tf is not None else 'center_only'
         # allow remove_vicinal_kf to be bool or per-split dict
         rvk = self.params.preprocessing.remove_vicinal_kf
         try:
@@ -176,6 +190,16 @@ class GraphDataset(torch_geometric.data.Dataset):
             pass
 
         self.kf_data.load_kp_descriptors(os.path.join(self.params.paths.project, "data")) 
+
+        # 预计算/缓存每场景 Laplacian 方差及其分位阈值（仅在启用三帧融合时）
+        self.scene_lapvars = {}
+        self.scene_lap_quantiles = {}
+        if self.tf_enable:
+            try:
+                self._prepare_laplacian_variances()
+            except Exception as e:
+                print('[warn] temporal_fuse: failed to prepare lapvar:', e)
+                self.tf_enable = False
 
         # 使用配置中的聚类簇数，确保与已缓存的 c_centers.pt 保持一致
         self.vlad = VLAD(num_clusters=self.params.preprocessing.kp[self.kp_method].vlad_clusters, 
@@ -304,6 +328,15 @@ class GraphDataset(torch_geometric.data.Dataset):
                 # local index 为该场景内的相对位置；便于 __getitem__ O(1) 查询
                 self.global2local[gidxs] = np.arange(len(gidxs), dtype=np.int64)
 
+        # 可选：按场景加载点级分数（若存在）
+        self.scene_point_scores = {}
+        if self.tf_enable and self.tf_use_point_scores:
+            try:
+                self._maybe_load_point_scores()
+            except Exception as e:
+                print('[warn] temporal_fuse: failed to load point scores:', e)
+
+
 
     def __len__(self):
         # 返回可被 DataLoader 迭代的样本数量（与 dense_vlad_sim 构建时记录一致）
@@ -402,10 +435,20 @@ class GraphDataset(torch_geometric.data.Dataset):
                         else:
                             query_edges.append(0)
 
-            node_feats = self.kf_data.kp_descriptor_matrix[scene_idx][neighborhood_ind, :, :].reshape(-1, 
-                                                                                                     self.params.preprocessing.kp[self.kp_method].num_kp * self.params.preprocessing.kp[self.kp_method].desc_dim)
-            node_poses = self.kf_data.pose_matrix[scene_idx][neighborhood_ind, :, :].reshape(-1, 4*4)
-            node_kps = self.kf_data.kp_matrix[scene_idx][neighborhood_ind, :, :].reshape(-1, self.params.preprocessing.kp[self.kp_method].num_kp*2)
+            if self.tf_enable and self.tf_size == 3:
+                desc_list, kp_list = [], []
+                for j in neighborhood_ind.tolist():
+                    d3, k3 = self._fuse_triplet_scene(scene_idx, j)
+                    desc_list.append(d3)
+                    kp_list.append(k3)
+                node_feats = torch.stack(desc_list, dim=0).reshape(-1, self.params.preprocessing.kp[self.kp_method].num_kp * self.desc_dim)
+                node_kps = torch.stack(kp_list, dim=0).reshape(-1, self.params.preprocessing.kp[self.kp_method].num_kp * 2)
+                node_poses = self.kf_data.pose_matrix[scene_idx][neighborhood_ind, :, :].reshape(-1, 4*4)
+            else:
+                node_feats = self.kf_data.kp_descriptor_matrix[scene_idx][neighborhood_ind, :, :].reshape(-1, 
+                                                                                                         self.params.preprocessing.kp[self.kp_method].num_kp * self.params.preprocessing.kp[self.kp_method].desc_dim)
+                node_poses = self.kf_data.pose_matrix[scene_idx][neighborhood_ind, :, :].reshape(-1, 4*4)
+                node_kps = self.kf_data.kp_matrix[scene_idx][neighborhood_ind, :, :].reshape(-1, self.params.preprocessing.kp[self.kp_method].num_kp*2)
             
 
         else:
@@ -428,9 +471,26 @@ class GraphDataset(torch_geometric.data.Dataset):
                         else:
                             query_edges.append(0)
 
-            node_feats = self.kf_data.kp_descriptor_matrix[neighborhood_ind, :, :].reshape(-1, self.params.preprocessing.kp[self.kp_method].num_kp * self.desc_dim)
-            node_poses = self.kf_data.pose_matrix[neighborhood_ind, :, :].reshape(-1, 4*4)
-            node_kps = self.kf_data.kp_matrix[neighborhood_ind, :, :].reshape(-1, self.params.preprocessing.kp[self.kp_method].num_kp*2)
+            if self.tf_enable and self.tf_size == 3:
+                desc_list, kp_list = [], []
+                for g in neighborhood_ind.tolist():
+                    s_idx = int(self.kf_data.sample2scene[g])
+                    # 计算场景内局部索引（非 scene_wise 情况下 global2local 不存在）
+                    try:
+                        gidxs = np.nonzero(self.kf_data.sample2scene == s_idx)[0]
+                        l_idx = int(np.where(gidxs == g)[0][0])
+                    except Exception:
+                        l_idx = 0
+                    d3, k3 = self._fuse_triplet_scene(s_idx, l_idx)
+                    desc_list.append(d3)
+                    kp_list.append(k3)
+                node_feats = torch.stack(desc_list, dim=0).reshape(-1, self.params.preprocessing.kp[self.kp_method].num_kp * self.desc_dim)
+                node_kps = torch.stack(kp_list, dim=0).reshape(-1, self.params.preprocessing.kp[self.kp_method].num_kp * 2)
+                node_poses = self.kf_data.pose_matrix[neighborhood_ind, :, :].reshape(-1, 4*4)
+            else:
+                node_feats = self.kf_data.kp_descriptor_matrix[neighborhood_ind, :, :].reshape(-1, self.params.preprocessing.kp[self.kp_method].num_kp * self.desc_dim)
+                node_poses = self.kf_data.pose_matrix[neighborhood_ind, :, :].reshape(-1, 4*4)
+                node_kps = self.kf_data.kp_matrix[neighborhood_ind, :, :].reshape(-1, self.params.preprocessing.kp[self.kp_method].num_kp*2)
 
         edge_feats = torch.tensor(edge_feat_list, dtype=torch.float32).unsqueeze(1)
         edge_gt = torch.tensor(edge_gt_list, dtype=torch.int32).contiguous()
@@ -457,3 +517,223 @@ class GraphDataset(torch_geometric.data.Dataset):
                                         )
             
         return data
+
+    # ------------------------------
+    # Temporal fuse helpers
+    # ------------------------------
+    def _prepare_laplacian_variances(self):
+        base = os.path.join(self.params.paths.project, 'data', self.params.main.dataset, self.kp_method, self.split)
+        os.makedirs(base, exist_ok=True)
+        # 逐场景计算/加载 lapvar，并记录分位阈值
+        if self.scene_wise:
+            for scene_idx, scene in enumerate(self.kf_data.sequences):
+                cache_p = os.path.join(base, f'{scene}_lapvar.npy')
+                expected_len = len(self.kf_data.keyframes[scene_idx])
+                if os.path.exists(cache_p):
+                    v = np.load(cache_p)
+                    if v.shape[0] != expected_len or not np.any(v > 0):
+                        v = self._compute_scene_lapvar(scene_idx)
+                        np.save(cache_p, v)
+                else:
+                    v = self._compute_scene_lapvar(scene_idx)
+                    np.save(cache_p, v)
+                self.scene_lapvars[scene_idx] = v
+                p10 = float(np.quantile(v, max(0.0, min(1.0, self.tf_severe_pct))))
+                p30 = float(np.quantile(v, max(0.0, min(1.0, self.tf_low_pct))))
+                self.scene_lap_quantiles[scene_idx] = (p10, p30)
+        else:
+            # 非 scene_wise：按 sample2scene 逐场景计算
+            for scene_idx, scene in enumerate(self.kf_data.sequences):
+                cache_p = os.path.join(base, f'{scene}_lapvar.npy')
+                expected_len = int(np.sum(self.kf_data.sample2scene == scene_idx))
+                if os.path.exists(cache_p):
+                    v = np.load(cache_p)
+                    if v.shape[0] != expected_len or not np.any(v > 0):
+                        v = self._compute_scene_lapvar(scene_idx)
+                        np.save(cache_p, v)
+                else:
+                    v = self._compute_scene_lapvar(scene_idx)
+                    np.save(cache_p, v)
+                self.scene_lapvars[scene_idx] = v
+                p10 = float(np.quantile(v, max(0.0, min(1.0, self.tf_severe_pct))))
+                p30 = float(np.quantile(v, max(0.0, min(1.0, self.tf_low_pct))))
+                self.scene_lap_quantiles[scene_idx] = (p10, p30)
+
+    def _compute_scene_lapvar(self, scene_idx: int) -> np.ndarray:
+        # 从 TD2Keyframes 读取图像路径，计算 Laplacian 方差（支持 scene_wise 与非 scene_wise）
+        if isinstance(self.kf_data.keyframes, dict):
+            files = [d['left_image'] for d in self.kf_data.keyframes[scene_idx]]
+        else:
+            gidxs = np.nonzero(self.kf_data.sample2scene == scene_idx)[0]
+            files = [self.kf_data.left_image_files[i] for i in gidxs]
+        vals = []
+        for p in files:
+            try:
+                if str(p).endswith('.npy'):
+                    img = np.load(p)
+                else:
+                    img = cv2.imread(str(p), cv2.IMREAD_UNCHANGED)
+                    if img is None:
+                        raise ValueError(f"failed to read image: {p}")
+                if img.ndim == 3:
+                    img = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if img.shape[2] == 3 else img[..., 0]
+                # 下采样到短边 256，加速并减小噪声影响
+                h, w = img.shape[:2]
+                scale = 256.0 / max(1.0, min(h, w))
+                if scale < 1.0:
+                    img = cv2.resize(img, (int(w*scale), int(h*scale)), interpolation=cv2.INTER_AREA)
+                lap = cv2.Laplacian(img.astype(np.float32), cv2.CV_32F)
+                v = float(np.var(lap))
+            except Exception:
+                v = 0.0
+            vals.append(v)
+        return np.array(vals, dtype=np.float32)
+
+    def _maybe_load_point_scores(self):
+        base = os.path.join(self.params.paths.project, 'data', self.params.main.dataset, self.kp_method, self.split)
+        if self.scene_wise:
+            for scene_idx, scene in enumerate(self.kf_data.sequences):
+                p = os.path.join(base, f'{scene}_scores.pt')
+                if os.path.exists(p):
+                    self.scene_point_scores[scene_idx] = torch.load(p, weights_only=True)
+        else:
+            for scene_idx, scene in enumerate(self.kf_data.sequences):
+                p = os.path.join(base, f'{scene}_scores.pt')
+                if os.path.exists(p):
+                    self.scene_point_scores[scene_idx] = torch.load(p, weights_only=True)
+
+    def _fuse_triplet_scene(self, scene_idx: int, local_idx: int) -> tuple[torch.Tensor, torch.Tensor]:
+        # 返回 [K,D], [K,2]；兼容 scene_wise 与非 scene_wise 两种存储
+        K = int(self.params.preprocessing.kp[self.kp_method].num_kp)
+        D = int(self.desc_dim)
+        # 取该场景的帧数与局部->全局索引映射
+        is_per_scene = isinstance(self.kf_data.kp_descriptor_matrix, dict)
+        if is_per_scene:
+            N = len(self.kf_data.keyframes[scene_idx])
+            to_global = None
+        else:
+            gidxs = np.nonzero(self.kf_data.sample2scene == scene_idx)[0]
+            N = int(len(gidxs))
+            to_global = gidxs
+        # clamp 邻居索引轻量日志打印每轮实际的“中心/邻帧配额分配比例与被判定为严重模糊的比例”
+        left = max(0, local_idx - 1)
+        right = min(N - 1, local_idx + 1)
+        trip = [left, local_idx, right]
+        # 帧级权重：清晰度 + 中心偏置 + 分位阈值
+        p10, p30 = self.scene_lap_quantiles.get(scene_idx, (0.0, 0.0))
+        lap = self.scene_lapvars.get(scene_idx, np.zeros(N, dtype=np.float32))
+        raw_w = []
+        severe_flags = []
+        for i, j in enumerate(trip):
+            w = 1.0
+            if i == 1:
+                w *= (1.0 + self.tf_center_bias)
+            v = float(lap[j]) if j < len(lap) else 0.0
+            is_severe = v < p10
+            severe_flags.append(is_severe)
+            if v < p10:
+                if i == 1:
+                    # 中心帧严重模糊：降低但不清零
+                    w *= max(self.tf_center_floor, self.tf_low_factor)
+                else:
+                    w = 0.0 if self.tf_neighbor_zero else (w * self.tf_low_factor)
+            elif v < p30:
+                w *= self.tf_low_factor
+            raw_w.append(max(0.0, w))
+        s = sum(raw_w)
+        if s <= 0:
+            # 三帧都糊：按策略回退
+            if self.tf_fallback == 'skip':
+                # 退回一个“空”节点（用中心帧填满，尽量不中断计算流）
+                desc = self.kf_data.kp_descriptor_matrix[scene_idx][local_idx, :, :].reshape(K, D)
+                kps = self.kf_data.kp_matrix[scene_idx][local_idx, :, :].reshape(K, 2)
+                return desc, kps
+            # 默认 center_only
+            raw_w = [0.0, 1.0, 0.0]
+            s = 1.0
+        # 计算配额
+        target = [K * (w / s) for w in raw_w]
+        q = [int(np.floor(t)) for t in target]
+        rem = K - sum(q)
+        if rem > 0:
+            frac = np.array([t - np.floor(t) for t in target])
+            order = list(np.argsort(frac))[::-1]
+            for t in order[:rem]:
+                q[t] += 1
+
+        # 累计统计（轻量日志用途）
+        try:
+            self._tf_stats['windows'] += 1
+            self._tf_stats['sum_q_left'] += int(q[0])
+            self._tf_stats['sum_q_center'] += int(q[1])
+            self._tf_stats['sum_q_right'] += int(q[2])
+            self._tf_stats['severe_left'] += int(bool(severe_flags[0]))
+            self._tf_stats['severe_center'] += int(bool(severe_flags[1]))
+            self._tf_stats['severe_right'] += int(bool(severe_flags[2]))
+        except Exception:
+            pass
+        # 每帧内部选点：优先点分数，其次描述子范数
+        sel_desc, sel_kp = [], []
+        for i, j in enumerate(trip):
+            need = int(q[i])
+            if need <= 0:
+                continue
+            if is_per_scene:
+                desc = self.kf_data.kp_descriptor_matrix[scene_idx][j]  # [K,D]
+                kps = self.kf_data.kp_matrix[scene_idx][j]              # [K,2]
+                p_scores = self.scene_point_scores.get(scene_idx, None)
+                scores = p_scores[j] if p_scores is not None else torch.linalg.norm(desc.to(torch.float32), dim=1)
+            else:
+                gj = int(to_global[j])
+                desc = self.kf_data.kp_descriptor_matrix[gj]
+                kps = self.kf_data.kp_matrix[gj]
+                p_scores = self.scene_point_scores.get(scene_idx, None)
+                scores = p_scores[j] if p_scores is not None else torch.linalg.norm(desc.to(torch.float32), dim=1)
+            # 选前 need 个
+            order = torch.argsort(scores, descending=True)
+            take = order[:min(need, order.numel())]
+            sel_desc.append(desc[take])
+            sel_kp.append(kps[take])
+        if len(sel_desc) == 0:
+            # 仍为空，回退中心帧
+            if is_per_scene:
+                desc = self.kf_data.kp_descriptor_matrix[scene_idx][local_idx, :, :].reshape(K, D)
+                kps = self.kf_data.kp_matrix[scene_idx][local_idx, :, :].reshape(K, 2)
+            else:
+                gc = int(to_global[local_idx])
+                desc = self.kf_data.kp_descriptor_matrix[gc, :, :].reshape(K, D)
+                kps = self.kf_data.kp_matrix[gc, :, :].reshape(K, 2)
+            return desc, kps
+        desc_cat = torch.cat(sel_desc, dim=0)
+        kp_cat = torch.cat(sel_kp, dim=0)
+        # 不足 K 时，从中心帧补齐
+        if desc_cat.shape[0] < K:
+            need = K - desc_cat.shape[0]
+            if is_per_scene:
+                c_desc = self.kf_data.kp_descriptor_matrix[scene_idx][local_idx]
+                c_kps = self.kf_data.kp_matrix[scene_idx][local_idx]
+            else:
+                gc = int(to_global[local_idx])
+                c_desc = self.kf_data.kp_descriptor_matrix[gc]
+                c_kps = self.kf_data.kp_matrix[gc]
+            # 中心帧再次按 scores 取候补
+            p_scores = self.scene_point_scores.get(scene_idx, None)
+            c_scores = p_scores[local_idx] if p_scores is not None else torch.linalg.norm(c_desc.to(torch.float32), dim=1)
+            c_order = torch.argsort(c_scores, descending=True)
+            # 简单取前 need（允许重复）
+            extra = c_order[:need]
+            desc_cat = torch.cat([desc_cat, c_desc[extra]], dim=0)
+            kp_cat = torch.cat([kp_cat, c_kps[extra]], dim=0)
+        # 多于 K 时截断
+        if desc_cat.shape[0] > K:
+            desc_cat = desc_cat[:K]
+            kp_cat = kp_cat[:K]
+        return desc_cat.reshape(K, D), kp_cat.reshape(K, 2)
+
+    def get_and_reset_tf_stats(self):
+        """Return a snapshot of temporal-fuse stats and reset counters for next epoch."""
+        snap = dict(self._tf_stats)
+        # reset
+        for k in self._tf_stats.keys():
+            self._tf_stats[k] = 0
+        return snap

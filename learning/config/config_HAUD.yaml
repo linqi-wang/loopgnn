@@ -61,7 +61,24 @@ preprocessing:
   # 关键帧步长：>=1。例：3 表示每隔 3 帧取 1 帧（VLAD 粗筛/导出等都会应用）
   keyframe_stride: 1               
   # VLAD 检索时移除查询帧前后多少帧（抑制近邻），<=0 表示不移除
-  vicinal_window: 20
+  vicinal_window: 15
+
+
+  # 三帧融合并回压为固定 K 的关键点（默认关闭，不改现有行为）
+  temporal_fuse:
+    enable: false      # 开/关
+    size: 3            # 仅支持奇数；目前实现以 3 为主
+    center_bias: 1   # 中心帧配额偏置（+50% 权重）
+    severe_pct: 0.10   # 场景内清晰度分布的下分位（严重模糊阈值）
+    low_pct: 0.30      # 场景内清晰度分布的次低分位（低质量阈值）
+    neighbor_zero_on_severe: true   # 邻帧严重模糊可置零配额
+    center_severe_floor_frac: 0.2   # 中心帧严重模糊仍保留的最小配额比例
+    low_factor: 0.6    # 低质量帧的权重缩放因子
+    quota_strategy: score_then_norm # score/score_then_norm/norm
+    use_point_scores: true          # 若存在 <scene>_scores.pt 则优先使用
+    fallback_if_all_blurry: center_only  # center_only 或 skip
+
+
   # 回环 GT 阈值（用于 TD2Keyframes 构造 gt_loop_matrix）
   gt_loop:
     dist_thresh_m: 0.2 #0.2
@@ -124,7 +141,7 @@ gnn:
   accum_steps: 4
   lr: 5e-5 #1e-4
   weight_decay: 1e-4
-  num_epochs: 20
+  num_epochs: 10
   # 正样本加权（BCE 权重），>1 增强正例损失；保留默认 1.0 不改变原行为
   pos_weight: 1
 

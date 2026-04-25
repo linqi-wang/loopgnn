@@ -525,7 +525,7 @@ class TD2Keyframes(Dataset):
         """
         Get the relative pose between two keyframes.
         """
-        return np.linalg.inv(self.pose_matrix[scene_idx][i] @ self.pose_matrix[scene_idx][j])
+        return np.linalg.inv(self.pose_matrix[scene_idx][i])@ self.pose_matrix[scene_idx][j]
 
 
     def mask2orig(self, masked_idcs: Tuple[int, int] | int) -> Tuple[int, int] | int:

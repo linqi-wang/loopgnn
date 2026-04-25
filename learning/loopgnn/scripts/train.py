@@ -187,11 +187,11 @@ class LoopGNNTrainer:
                 # train_graph_loader 逐批返回 torch_geometric.data.Data，包含：
                 # node_feats, edge_attr, query_edges 等，与 LoopGNN.forward 输入保持一致。
 
-            # if self.epoch >= 3:
-            #         # freeze main GNN parameters
-            #         for name, param in self.gnn.named_parameters():
-            #             if "conv" in name or "edge" in name or "netvlad" in name:
-            #                 param.requires_grad = False
+                if self.epoch >= 5:
+                    # freeze main GNN parameters
+                    for name, param in self.gnn.named_parameters():
+                        if "conv" in name or "edge" in name or "netvlad" in name:
+                            param.requires_grad = False
 
                 # Gradient accumulation setup
                 accum_steps = int(getattr(self.params.gnn, 'accum_steps', 1))
@@ -525,20 +525,6 @@ class LoopGNNTrainer:
             tqdm.write('val/avgprec: ' + str(metrics['val/avgprec'])) if self.params.gnn.eval else None
             tqdm.write('val/max_rec: ' + str(metrics['val/max_rec'])) if self.params.gnn.eval else None
             # (verbosity reduced) Skip qe_pos and neighborhood diagnostics prints
-
-            # Step scheduler and log current LR
-            try:
-                current_lr = optimizer.param_groups[0]['lr']
-            except Exception:
-                current_lr = float(self.params.gnn.lr)
-            metrics['train/lr'] = current_lr
-
-            if self.scheduler is not None:
-                if isinstance(self.scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau):
-                    ref_loss = metrics['val/loss'] if self.params.gnn.eval else metrics['train/loss']
-                    self.scheduler.step(ref_loss)
-                else:
-                    self.scheduler.step()
 
             wandb.log(metrics)
             
