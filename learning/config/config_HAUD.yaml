@@ -133,6 +133,7 @@ preprocessing:
     train: false
     test: true
 gnn:
+  aggregation_type: salad  # netvlad
   edge_feat_dim: 16
   node_feat_dim: 256
   hidden_feat_dim: 256
@@ -152,6 +153,16 @@ gnn:
   netvlad:
     num_clusters: 64
     dim: 64
+  salad:
+    num_clusters: 32
+    cluster_dim: 32
+    hidden_dim: 128
+    global_dim: 32
+    sinkhorn_iters: 5
+    dropout: 0.0
+    batch_size: 128
+    checkpoint: ""
+    out_suffix: salad
   save_checkpoint: true
   # 训练/验证每轮最大迭代步；<=0 表示不截断一整轮
   max_it_epoch: -1

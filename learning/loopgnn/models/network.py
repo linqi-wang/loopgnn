@@ -7,6 +7,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 import tqdm
 from loopgnn.models.netvlad import NetVLAD, NetVLADLoupe
+from loopgnn.models.salad import SALADLikeAggregator
 from torch import Tensor
 from torch_geometric.nn.conv import (GATConv, GATv2Conv, GENConv,
                                      MessagePassing, TransformerConv)
@@ -210,24 +211,52 @@ class LoopGNN(nn.Module):
         self.kp_method = params.main.kp_method
         self.num_kp = params.preprocessing.kp[self.kp_method].num_kp
         self.desc_dim = params.preprocessing.kp[self.kp_method].desc_dim
+        self.aggregation_type = str(getattr(params.gnn, "aggregation_type", "netvlad")).lower()
         
         # NetVLADLoupe 将每个节点的局部描述子集合压缩成定长的全局特征向量。
         # feature_size: 单个描述子的维度；cluster_size: 聚类中心数量；。output_dim: 输出维度
         # 这里的输出维度设置为 num_kp * 2，对应论文中全局 token 的大小。
-        self.netvlad_layer = NetVLADLoupe(feature_size=self.desc_dim, 
-                                           cluster_size=params.gnn.netvlad.dim,
-                                           output_dim=self.num_kp * 2,
-                                           add_norm=False,
-                                           )    
+        if self.aggregation_type == "netvlad":
+            self.node_aggregator = NetVLADLoupe(feature_size=self.desc_dim,
+                                                cluster_size=params.gnn.netvlad.dim,
+                                                output_dim=self.num_kp * 2,
+                                                add_norm=False,
+                                                )
+            aggregator_output_dim = self.num_kp * 2
+        elif self.aggregation_type == "salad":
+            salad_cfg = params.gnn.salad
+            self.node_aggregator = SALADLikeAggregator(
+                input_dim=self.desc_dim,
+                num_clusters=int(salad_cfg.num_clusters),
+                cluster_dim=int(salad_cfg.cluster_dim),
+                hidden_dim=int(salad_cfg.hidden_dim),
+                global_dim=int(salad_cfg.global_dim),
+                sinkhorn_iters=int(salad_cfg.sinkhorn_iters),
+                dropout=float(salad_cfg.dropout),
+            )
+            aggregator_output_dim = self.node_aggregator.output_dim
+
+            salad_ckpt = str(getattr(salad_cfg, "checkpoint", "")).strip()
+            if salad_ckpt:
+                try:
+                    state = torch.load(salad_ckpt, map_location="cpu", weights_only=True)
+                    missing, unexpected = self.node_aggregator.load_state_dict(state, strict=False)
+                    print(f"Loaded SALAD aggregator checkpoint from {salad_ckpt}")
+                    if missing:
+                        print(f"[SALAD] missing keys: {missing}")
+                    if unexpected:
+                        print(f"[SALAD] unexpected keys: {unexpected}")
+                except Exception as exc:
+                    print(f"[warn] Failed to load SALAD checkpoint {salad_ckpt}: {exc}")
+        else:
+            raise ValueError(f"Unsupported gnn.aggregation_type: {self.aggregation_type}")
     
-        # node_encoder 将 NetVLAD 输出映射到 GNN 节点特征维度。
+        # node_encoder 将聚合输出映射到 GNN 节点特征维度。
         # 结构为两层线性层，中间夹 ReLU；也可以理解为降维和非线性变换。
         self.node_encoder = nn.Sequential(
-            nn.Linear(self.num_kp * 2, int(self.num_kp * 2/2)),
+            nn.Linear(aggregator_output_dim, max(aggregator_output_dim // 2, params.gnn.node_feat_dim)),
             nn.ReLU(),
-            #这行 nn.Linear(...) 就把关键点平铺后的向量映射到 GNN 所需的 node_feat_dim，作为节点特征的一部分。
-            #所以它的意思是“用一个全连接层把关键点坐标展开的向量投影到节点特征维度”。
-            nn.Linear(int(self.num_kp * 2/2), params.gnn.node_feat_dim)
+            nn.Linear(max(aggregator_output_dim // 2, params.gnn.node_feat_dim), params.gnn.node_feat_dim)
         )
 
         if self.depth == 0:
@@ -333,11 +362,16 @@ class LoopGNN(nn.Module):
         node_feats = torch.nan_to_num(node_feats_3d, nan=0.0)
         
         # input_feats = node_feats + self.kp_encoder(node_kp)
-        # NetVLAD condenses local descriptors into the global scene tokens (LoopGNN Sec. 3.2.1).
-        # 先通过 NetVLADLoupe 聚合关键点描述子，得到全局特征 vlad_node_feats，形状约为 [节点数, num_kp*2]。
-        vlad_node_feats = self.netvlad_layer.forward(node_feats)
-        # node_encoder 将全局特征映射到 GNN 节点表示空间，得到 x（节点嵌入）。
-        x = self.node_encoder(vlad_node_feats)
+        # Node-level local descriptor aggregation.
+        # `netvlad`: the original LoopGNN baseline.
+        # `salad`: OT-based aggregation with dustbin filtering.
+        if self.aggregation_type == "netvlad":
+            aggregated_node_feats = self.node_aggregator.forward(node_feats)
+        else:
+            valid_mask = torch.isfinite(node_feats_3d).all(dim=-1)
+            aggregated_node_feats = self.node_aggregator(node_feats, mask=valid_mask)
+        # node_encoder 将聚合后的全局特征映射到 GNN 节点表示空间，得到 x（节点嵌入）。
+        x = self.node_encoder(aggregated_node_feats)
 
         # initial_x = copy.copy(x)
         # edge_encoder 处理原始边特征（例如图像间姿态差等），输出维度为 params.gnn.edge_feat_dim。
