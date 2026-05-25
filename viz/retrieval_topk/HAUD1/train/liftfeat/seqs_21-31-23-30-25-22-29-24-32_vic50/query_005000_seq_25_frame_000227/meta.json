@@ -1,0 +1,2310 @@
+{
+  "query": {
+    "global_index_0based": 4999,
+    "global_index_1based": 5000,
+    "sequence": "25",
+    "frame_token": "000227",
+    "image_path": "/home/wxm/data/HAUD1/train/25/000227_cam0.png"
+  },
+  "gt_config": {
+    "dist_thresh_m": 0.2,
+    "angle_thresh_deg": 18.0,
+    "vicinal_window": 50
+  },
+  "raw_stats": {
+    "num_gt_positives": 423,
+    "num_retrieved": 117,
+    "num_hits": 92,
+    "recall_at_topk": 0.21749408983451538,
+    "precision_in_topk": 0.7863247863247863,
+    "hit_global_indices_1based": [
+      5001,
+      5002,
+      4999,
+      4998,
+      5003,
+      5004,
+      4997,
+      5005,
+      5006,
+      4996,
+      5007,
+      5008,
+      4995,
+      4994,
+      6772,
+      6771,
+      5010,
+      6777,
+      6778,
+      5009,
+      6773,
+      6775,
+      6774,
+      6776,
+      6780,
+      6770,
+      6779,
+      4993,
+      6781,
+      6782,
+      6783,
+      5011,
+      5012,
+      6784,
+      6768,
+      788,
+      4992,
+      787,
+      786,
+      4991,
+      789,
+      792,
+      790,
+      785,
+      5013,
+      6785,
+      4990,
+      783,
+      2215,
+      782,
+      2218,
+      6769,
+      5014,
+      523,
+      6767,
+      524,
+      2217,
+      2216,
+      525,
+      518,
+      4989,
+      2220,
+      784,
+      522,
+      2214,
+      791,
+      2219,
+      781,
+      4988,
+      508,
+      6786,
+      515,
+      516,
+      512,
+      517,
+      2223,
+      5015,
+      510,
+      780,
+      815,
+      794,
+      2221,
+      779,
+      817,
+      526,
+      521,
+      519,
+      793,
+      520,
+      796,
+      795,
+      2222
+    ]
+  },
+  "masked_stats": {
+    "num_gt_positives": 384,
+    "num_retrieved": 117,
+    "num_hits": 76,
+    "recall_at_topk": 0.19791666666666666,
+    "precision_in_topk": 0.6495726495726496,
+    "hit_global_indices_1based": [
+      6772,
+      6771,
+      6777,
+      6778,
+      6773,
+      6775,
+      6774,
+      6776,
+      6780,
+      6770,
+      6779,
+      6781,
+      6782,
+      6783,
+      6784,
+      6768,
+      788,
+      787,
+      786,
+      789,
+      792,
+      790,
+      785,
+      6785,
+      783,
+      2215,
+      782,
+      2218,
+      6769,
+      523,
+      6767,
+      524,
+      2217,
+      2216,
+      525,
+      518,
+      2220,
+      784,
+      522,
+      2214,
+      791,
+      2219,
+      781,
+      508,
+      6786,
+      515,
+      516,
+      512,
+      517,
+      2223,
+      510,
+      780,
+      815,
+      794,
+      2221,
+      779,
+      817,
+      526,
+      521,
+      519,
+      793,
+      520,
+      796,
+      795,
+      2222,
+      818,
+      6787,
+      514,
+      511,
+      802,
+      797,
+      2210,
+      816,
+      814,
+      527,
+      801
+    ]
+  },
+  "raw_topk": [
+    {
+      "rank": 1,
+      "global_index_0based": 5000,
+      "global_index_1based": 5001,
+      "score": 0.4639662802219391,
+      "sequence": "25",
+      "frame_token": "000228",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000228_cam0.png"
+    },
+    {
+      "rank": 2,
+      "global_index_0based": 5001,
+      "global_index_1based": 5002,
+      "score": 0.4421583414077759,
+      "sequence": "25",
+      "frame_token": "000229",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000229_cam0.png"
+    },
+    {
+      "rank": 3,
+      "global_index_0based": 4998,
+      "global_index_1based": 4999,
+      "score": 0.43775755167007446,
+      "sequence": "25",
+      "frame_token": "000226",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000226_cam0.png"
+    },
+    {
+      "rank": 4,
+      "global_index_0based": 4997,
+      "global_index_1based": 4998,
+      "score": 0.38523685932159424,
+      "sequence": "25",
+      "frame_token": "000225",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000225_cam0.png"
+    },
+    {
+      "rank": 5,
+      "global_index_0based": 5002,
+      "global_index_1based": 5003,
+      "score": 0.3808981478214264,
+      "sequence": "25",
+      "frame_token": "000230",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000230_cam0.png"
+    },
+    {
+      "rank": 6,
+      "global_index_0based": 5003,
+      "global_index_1based": 5004,
+      "score": 0.35405534505844116,
+      "sequence": "25",
+      "frame_token": "000231",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000231_cam0.png"
+    },
+    {
+      "rank": 7,
+      "global_index_0based": 4996,
+      "global_index_1based": 4997,
+      "score": 0.3441269099712372,
+      "sequence": "25",
+      "frame_token": "000224",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000224_cam0.png"
+    },
+    {
+      "rank": 8,
+      "global_index_0based": 5004,
+      "global_index_1based": 5005,
+      "score": 0.3099135756492615,
+      "sequence": "25",
+      "frame_token": "000232",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000232_cam0.png"
+    },
+    {
+      "rank": 9,
+      "global_index_0based": 5005,
+      "global_index_1based": 5006,
+      "score": 0.28988784551620483,
+      "sequence": "25",
+      "frame_token": "000233",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000233_cam0.png"
+    },
+    {
+      "rank": 10,
+      "global_index_0based": 4995,
+      "global_index_1based": 4996,
+      "score": 0.2673950791358948,
+      "sequence": "25",
+      "frame_token": "000223",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000223_cam0.png"
+    },
+    {
+      "rank": 11,
+      "global_index_0based": 5006,
+      "global_index_1based": 5007,
+      "score": 0.25351837277412415,
+      "sequence": "25",
+      "frame_token": "000234",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000234_cam0.png"
+    },
+    {
+      "rank": 12,
+      "global_index_0based": 5007,
+      "global_index_1based": 5008,
+      "score": 0.2293383926153183,
+      "sequence": "25",
+      "frame_token": "000235",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000235_cam0.png"
+    },
+    {
+      "rank": 13,
+      "global_index_0based": 4994,
+      "global_index_1based": 4995,
+      "score": 0.2259611189365387,
+      "sequence": "25",
+      "frame_token": "000222",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000222_cam0.png"
+    },
+    {
+      "rank": 14,
+      "global_index_0based": 4993,
+      "global_index_1based": 4994,
+      "score": 0.20574522018432617,
+      "sequence": "25",
+      "frame_token": "000221",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000221_cam0.png"
+    },
+    {
+      "rank": 15,
+      "global_index_0based": 6771,
+      "global_index_1based": 6772,
+      "score": 0.20510759949684143,
+      "sequence": "22",
+      "frame_token": "000421",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000421_cam0.png"
+    },
+    {
+      "rank": 16,
+      "global_index_0based": 6770,
+      "global_index_1based": 6771,
+      "score": 0.19364239275455475,
+      "sequence": "22",
+      "frame_token": "000420",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000420_cam0.png"
+    },
+    {
+      "rank": 17,
+      "global_index_0based": 5009,
+      "global_index_1based": 5010,
+      "score": 0.19176726043224335,
+      "sequence": "25",
+      "frame_token": "000237",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000237_cam0.png"
+    },
+    {
+      "rank": 18,
+      "global_index_0based": 6776,
+      "global_index_1based": 6777,
+      "score": 0.1911996304988861,
+      "sequence": "22",
+      "frame_token": "000426",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000426_cam0.png"
+    },
+    {
+      "rank": 19,
+      "global_index_0based": 6777,
+      "global_index_1based": 6778,
+      "score": 0.18821443617343903,
+      "sequence": "22",
+      "frame_token": "000427",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000427_cam0.png"
+    },
+    {
+      "rank": 20,
+      "global_index_0based": 5008,
+      "global_index_1based": 5009,
+      "score": 0.18801864981651306,
+      "sequence": "25",
+      "frame_token": "000236",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000236_cam0.png"
+    },
+    {
+      "rank": 21,
+      "global_index_0based": 6772,
+      "global_index_1based": 6773,
+      "score": 0.18598610162734985,
+      "sequence": "22",
+      "frame_token": "000422",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000422_cam0.png"
+    },
+    {
+      "rank": 22,
+      "global_index_0based": 6774,
+      "global_index_1based": 6775,
+      "score": 0.1848519742488861,
+      "sequence": "22",
+      "frame_token": "000424",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000424_cam0.png"
+    },
+    {
+      "rank": 23,
+      "global_index_0based": 6773,
+      "global_index_1based": 6774,
+      "score": 0.17974479496479034,
+      "sequence": "22",
+      "frame_token": "000423",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000423_cam0.png"
+    },
+    {
+      "rank": 24,
+      "global_index_0based": 6775,
+      "global_index_1based": 6776,
+      "score": 0.17723526060581207,
+      "sequence": "22",
+      "frame_token": "000425",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000425_cam0.png"
+    },
+    {
+      "rank": 25,
+      "global_index_0based": 6779,
+      "global_index_1based": 6780,
+      "score": 0.16862021386623383,
+      "sequence": "22",
+      "frame_token": "000429",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000429_cam0.png"
+    },
+    {
+      "rank": 26,
+      "global_index_0based": 6769,
+      "global_index_1based": 6770,
+      "score": 0.16747018694877625,
+      "sequence": "22",
+      "frame_token": "000419",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000419_cam0.png"
+    },
+    {
+      "rank": 27,
+      "global_index_0based": 6778,
+      "global_index_1based": 6779,
+      "score": 0.16716372966766357,
+      "sequence": "22",
+      "frame_token": "000428",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000428_cam0.png"
+    },
+    {
+      "rank": 28,
+      "global_index_0based": 4992,
+      "global_index_1based": 4993,
+      "score": 0.16391868889331818,
+      "sequence": "25",
+      "frame_token": "000220",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000220_cam0.png"
+    },
+    {
+      "rank": 29,
+      "global_index_0based": 6780,
+      "global_index_1based": 6781,
+      "score": 0.16340577602386475,
+      "sequence": "22",
+      "frame_token": "000430",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000430_cam0.png"
+    },
+    {
+      "rank": 30,
+      "global_index_0based": 6781,
+      "global_index_1based": 6782,
+      "score": 0.16050876677036285,
+      "sequence": "22",
+      "frame_token": "000431",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000431_cam0.png"
+    },
+    {
+      "rank": 31,
+      "global_index_0based": 6782,
+      "global_index_1based": 6783,
+      "score": 0.15114006400108337,
+      "sequence": "22",
+      "frame_token": "000432",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000432_cam0.png"
+    },
+    {
+      "rank": 32,
+      "global_index_0based": 5010,
+      "global_index_1based": 5011,
+      "score": 0.14797693490982056,
+      "sequence": "25",
+      "frame_token": "000238",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000238_cam0.png"
+    },
+    {
+      "rank": 33,
+      "global_index_0based": 5011,
+      "global_index_1based": 5012,
+      "score": 0.1458122730255127,
+      "sequence": "25",
+      "frame_token": "000239",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000239_cam0.png"
+    },
+    {
+      "rank": 34,
+      "global_index_0based": 6783,
+      "global_index_1based": 6784,
+      "score": 0.14581045508384705,
+      "sequence": "22",
+      "frame_token": "000433",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000433_cam0.png"
+    },
+    {
+      "rank": 35,
+      "global_index_0based": 6767,
+      "global_index_1based": 6768,
+      "score": 0.1394166648387909,
+      "sequence": "22",
+      "frame_token": "000417",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000417_cam0.png"
+    },
+    {
+      "rank": 36,
+      "global_index_0based": 787,
+      "global_index_1based": 788,
+      "score": 0.1341448873281479,
+      "sequence": "21",
+      "frame_token": "000787",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000787_cam0.png"
+    },
+    {
+      "rank": 37,
+      "global_index_0based": 4991,
+      "global_index_1based": 4992,
+      "score": 0.13139671087265015,
+      "sequence": "25",
+      "frame_token": "000219",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000219_cam0.png"
+    },
+    {
+      "rank": 38,
+      "global_index_0based": 786,
+      "global_index_1based": 787,
+      "score": 0.12529802322387695,
+      "sequence": "21",
+      "frame_token": "000786",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000786_cam0.png"
+    },
+    {
+      "rank": 39,
+      "global_index_0based": 785,
+      "global_index_1based": 786,
+      "score": 0.12447822839021683,
+      "sequence": "21",
+      "frame_token": "000785",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000785_cam0.png"
+    },
+    {
+      "rank": 40,
+      "global_index_0based": 4990,
+      "global_index_1based": 4991,
+      "score": 0.12427021563053131,
+      "sequence": "25",
+      "frame_token": "000218",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000218_cam0.png"
+    },
+    {
+      "rank": 41,
+      "global_index_0based": 788,
+      "global_index_1based": 789,
+      "score": 0.12069173157215118,
+      "sequence": "21",
+      "frame_token": "000788",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000788_cam0.png"
+    },
+    {
+      "rank": 42,
+      "global_index_0based": 791,
+      "global_index_1based": 792,
+      "score": 0.12008403986692429,
+      "sequence": "21",
+      "frame_token": "000791",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000791_cam0.png"
+    },
+    {
+      "rank": 43,
+      "global_index_0based": 789,
+      "global_index_1based": 790,
+      "score": 0.11936227977275848,
+      "sequence": "21",
+      "frame_token": "000789",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000789_cam0.png"
+    },
+    {
+      "rank": 44,
+      "global_index_0based": 784,
+      "global_index_1based": 785,
+      "score": 0.11814578622579575,
+      "sequence": "21",
+      "frame_token": "000784",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000784_cam0.png"
+    },
+    {
+      "rank": 45,
+      "global_index_0based": 5012,
+      "global_index_1based": 5013,
+      "score": 0.11807356774806976,
+      "sequence": "25",
+      "frame_token": "000240",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000240_cam0.png"
+    },
+    {
+      "rank": 46,
+      "global_index_0based": 6784,
+      "global_index_1based": 6785,
+      "score": 0.11769219487905502,
+      "sequence": "22",
+      "frame_token": "000434",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000434_cam0.png"
+    },
+    {
+      "rank": 47,
+      "global_index_0based": 4989,
+      "global_index_1based": 4990,
+      "score": 0.11728113889694214,
+      "sequence": "25",
+      "frame_token": "000217",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000217_cam0.png"
+    },
+    {
+      "rank": 48,
+      "global_index_0based": 782,
+      "global_index_1based": 783,
+      "score": 0.11562076210975647,
+      "sequence": "21",
+      "frame_token": "000782",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000782_cam0.png"
+    },
+    {
+      "rank": 49,
+      "global_index_0based": 2214,
+      "global_index_1based": 2215,
+      "score": 0.11520108580589294,
+      "sequence": "31",
+      "frame_token": "000973",
+      "image_path": "/home/wxm/data/HAUD1/train/31/000973_cam0.png"
+    },
+    {
+      "rank": 50,
+      "global_index_0based": 781,
+      "global_index_1based": 782,
+      "score": 0.11429932713508606,
+      "sequence": "21",
+      "frame_token": "000781",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000781_cam0.png"
+    },
+    {
+      "rank": 51,
+      "global_index_0based": 2217,
+      "global_index_1based": 2218,
+      "score": 0.11394073814153671,
+      "sequence": "31",
+      "frame_token": "000976",
+      "image_path": "/home/wxm/data/HAUD1/train/31/000976_cam0.png"
+    },
+    {
+      "rank": 52,
+      "global_index_0based": 6768,
+      "global_index_1based": 6769,
+      "score": 0.11379171907901764,
+      "sequence": "22",
+      "frame_token": "000418",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000418_cam0.png"
+    },
+    {
+      "rank": 53,
+      "global_index_0based": 5013,
+      "global_index_1based": 5014,
+      "score": 0.11234007030725479,
+      "sequence": "25",
+      "frame_token": "000241",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000241_cam0.png"
+    },
+    {
+      "rank": 54,
+      "global_index_0based": 522,
+      "global_index_1based": 523,
+      "score": 0.11125893890857697,
+      "sequence": "21",
+      "frame_token": "000522",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000522_cam0.png"
+    },
+    {
+      "rank": 55,
+      "global_index_0based": 6766,
+      "global_index_1based": 6767,
+      "score": 0.10945476591587067,
+      "sequence": "22",
+      "frame_token": "000416",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000416_cam0.png"
+    },
+    {
+      "rank": 56,
+      "global_index_0based": 523,
+      "global_index_1based": 524,
+      "score": 0.10912512987852097,
+      "sequence": "21",
+      "frame_token": "000523",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000523_cam0.png"
+    },
+    {
+      "rank": 57,
+      "global_index_0based": 2216,
+      "global_index_1based": 2217,
+      "score": 0.10892023146152496,
+      "sequence": "31",
+      "frame_token": "000975",
+      "image_path": "/home/wxm/data/HAUD1/train/31/000975_cam0.png"
+    },
+    {
+      "rank": 58,
+      "global_index_0based": 2215,
+      "global_index_1based": 2216,
+      "score": 0.10612192749977112,
+      "sequence": "31",
+      "frame_token": "000974",
+      "image_path": "/home/wxm/data/HAUD1/train/31/000974_cam0.png"
+    },
+    {
+      "rank": 59,
+      "global_index_0based": 524,
+      "global_index_1based": 525,
+      "score": 0.10581411421298981,
+      "sequence": "21",
+      "frame_token": "000524",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000524_cam0.png"
+    },
+    {
+      "rank": 60,
+      "global_index_0based": 517,
+      "global_index_1based": 518,
+      "score": 0.10567931085824966,
+      "sequence": "21",
+      "frame_token": "000517",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000517_cam0.png"
+    },
+    {
+      "rank": 61,
+      "global_index_0based": 4988,
+      "global_index_1based": 4989,
+      "score": 0.10560764372348785,
+      "sequence": "25",
+      "frame_token": "000216",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000216_cam0.png"
+    },
+    {
+      "rank": 62,
+      "global_index_0based": 2219,
+      "global_index_1based": 2220,
+      "score": 0.10490469634532928,
+      "sequence": "31",
+      "frame_token": "000978",
+      "image_path": "/home/wxm/data/HAUD1/train/31/000978_cam0.png"
+    },
+    {
+      "rank": 63,
+      "global_index_0based": 4628,
+      "global_index_1based": 4629,
+      "score": 0.1034974753856659,
+      "sequence": "30",
+      "frame_token": "000825",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000825_cam0.png"
+    },
+    {
+      "rank": 64,
+      "global_index_0based": 4623,
+      "global_index_1based": 4624,
+      "score": 0.10331988334655762,
+      "sequence": "30",
+      "frame_token": "000820",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000820_cam0.png"
+    },
+    {
+      "rank": 65,
+      "global_index_0based": 4627,
+      "global_index_1based": 4628,
+      "score": 0.10185593366622925,
+      "sequence": "30",
+      "frame_token": "000824",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000824_cam0.png"
+    },
+    {
+      "rank": 66,
+      "global_index_0based": 4624,
+      "global_index_1based": 4625,
+      "score": 0.1018173024058342,
+      "sequence": "30",
+      "frame_token": "000821",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000821_cam0.png"
+    },
+    {
+      "rank": 67,
+      "global_index_0based": 4625,
+      "global_index_1based": 4626,
+      "score": 0.1013006940484047,
+      "sequence": "30",
+      "frame_token": "000822",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000822_cam0.png"
+    },
+    {
+      "rank": 68,
+      "global_index_0based": 783,
+      "global_index_1based": 784,
+      "score": 0.10110525041818619,
+      "sequence": "21",
+      "frame_token": "000783",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000783_cam0.png"
+    },
+    {
+      "rank": 69,
+      "global_index_0based": 521,
+      "global_index_1based": 522,
+      "score": 0.10084545612335205,
+      "sequence": "21",
+      "frame_token": "000521",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000521_cam0.png"
+    },
+    {
+      "rank": 70,
+      "global_index_0based": 4622,
+      "global_index_1based": 4623,
+      "score": 0.09988635778427124,
+      "sequence": "30",
+      "frame_token": "000819",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000819_cam0.png"
+    },
+    {
+      "rank": 71,
+      "global_index_0based": 4626,
+      "global_index_1based": 4627,
+      "score": 0.09961618483066559,
+      "sequence": "30",
+      "frame_token": "000823",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000823_cam0.png"
+    },
+    {
+      "rank": 72,
+      "global_index_0based": 2213,
+      "global_index_1based": 2214,
+      "score": 0.0976577177643776,
+      "sequence": "31",
+      "frame_token": "000972",
+      "image_path": "/home/wxm/data/HAUD1/train/31/000972_cam0.png"
+    },
+    {
+      "rank": 73,
+      "global_index_0based": 790,
+      "global_index_1based": 791,
+      "score": 0.09699733555316925,
+      "sequence": "21",
+      "frame_token": "000790",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000790_cam0.png"
+    },
+    {
+      "rank": 74,
+      "global_index_0based": 7880,
+      "global_index_1based": 7881,
+      "score": 0.09574057161808014,
+      "sequence": "29",
+      "frame_token": "000398",
+      "image_path": "/home/wxm/data/HAUD1/train/29/000398_cam0.png"
+    },
+    {
+      "rank": 75,
+      "global_index_0based": 2218,
+      "global_index_1based": 2219,
+      "score": 0.09541401267051697,
+      "sequence": "31",
+      "frame_token": "000977",
+      "image_path": "/home/wxm/data/HAUD1/train/31/000977_cam0.png"
+    },
+    {
+      "rank": 76,
+      "global_index_0based": 780,
+      "global_index_1based": 781,
+      "score": 0.09520310163497925,
+      "sequence": "21",
+      "frame_token": "000780",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000780_cam0.png"
+    },
+    {
+      "rank": 77,
+      "global_index_0based": 4987,
+      "global_index_1based": 4988,
+      "score": 0.09459152817726135,
+      "sequence": "25",
+      "frame_token": "000215",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000215_cam0.png"
+    },
+    {
+      "rank": 78,
+      "global_index_0based": 507,
+      "global_index_1based": 508,
+      "score": 0.09426611661911011,
+      "sequence": "21",
+      "frame_token": "000507",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000507_cam0.png"
+    },
+    {
+      "rank": 79,
+      "global_index_0based": 6785,
+      "global_index_1based": 6786,
+      "score": 0.09391984343528748,
+      "sequence": "22",
+      "frame_token": "000435",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000435_cam0.png"
+    },
+    {
+      "rank": 80,
+      "global_index_0based": 514,
+      "global_index_1based": 515,
+      "score": 0.09355555474758148,
+      "sequence": "21",
+      "frame_token": "000514",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000514_cam0.png"
+    },
+    {
+      "rank": 81,
+      "global_index_0based": 515,
+      "global_index_1based": 516,
+      "score": 0.09342222660779953,
+      "sequence": "21",
+      "frame_token": "000515",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000515_cam0.png"
+    },
+    {
+      "rank": 82,
+      "global_index_0based": 511,
+      "global_index_1based": 512,
+      "score": 0.09293629229068756,
+      "sequence": "21",
+      "frame_token": "000511",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000511_cam0.png"
+    },
+    {
+      "rank": 83,
+      "global_index_0based": 516,
+      "global_index_1based": 517,
+      "score": 0.09220181405544281,
+      "sequence": "21",
+      "frame_token": "000516",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000516_cam0.png"
+    },
+    {
+      "rank": 84,
+      "global_index_0based": 2222,
+      "global_index_1based": 2223,
+      "score": 0.09209274500608444,
+      "sequence": "31",
+      "frame_token": "000981",
+      "image_path": "/home/wxm/data/HAUD1/train/31/000981_cam0.png"
+    },
+    {
+      "rank": 85,
+      "global_index_0based": 4633,
+      "global_index_1based": 4634,
+      "score": 0.09111657738685608,
+      "sequence": "30",
+      "frame_token": "000830",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000830_cam0.png"
+    },
+    {
+      "rank": 86,
+      "global_index_0based": 5014,
+      "global_index_1based": 5015,
+      "score": 0.091011643409729,
+      "sequence": "25",
+      "frame_token": "000242",
+      "image_path": "/home/wxm/data/HAUD1/train/25/000242_cam0.png"
+    },
+    {
+      "rank": 87,
+      "global_index_0based": 509,
+      "global_index_1based": 510,
+      "score": 0.09067913889884949,
+      "sequence": "21",
+      "frame_token": "000509",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000509_cam0.png"
+    },
+    {
+      "rank": 88,
+      "global_index_0based": 4631,
+      "global_index_1based": 4632,
+      "score": 0.09026698768138885,
+      "sequence": "30",
+      "frame_token": "000828",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000828_cam0.png"
+    },
+    {
+      "rank": 89,
+      "global_index_0based": 779,
+      "global_index_1based": 780,
+      "score": 0.0896454006433487,
+      "sequence": "21",
+      "frame_token": "000779",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000779_cam0.png"
+    },
+    {
+      "rank": 90,
+      "global_index_0based": 4629,
+      "global_index_1based": 4630,
+      "score": 0.08905452489852905,
+      "sequence": "30",
+      "frame_token": "000826",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000826_cam0.png"
+    },
+    {
+      "rank": 91,
+      "global_index_0based": 7877,
+      "global_index_1based": 7878,
+      "score": 0.08876069635152817,
+      "sequence": "29",
+      "frame_token": "000395",
+      "image_path": "/home/wxm/data/HAUD1/train/29/000395_cam0.png"
+    },
+    {
+      "rank": 92,
+      "global_index_0based": 814,
+      "global_index_1based": 815,
+      "score": 0.08763524889945984,
+      "sequence": "21",
+      "frame_token": "000814",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000814_cam0.png"
+    },
+    {
+      "rank": 93,
+      "global_index_0based": 793,
+      "global_index_1based": 794,
+      "score": 0.08723518997430801,
+      "sequence": "21",
+      "frame_token": "000793",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000793_cam0.png"
+    },
+    {
+      "rank": 94,
+      "global_index_0based": 2220,
+      "global_index_1based": 2221,
+      "score": 0.08714739978313446,
+      "sequence": "31",
+      "frame_token": "000979",
+      "image_path": "/home/wxm/data/HAUD1/train/31/000979_cam0.png"
+    },
+    {
+      "rank": 95,
+      "global_index_0based": 9406,
+      "global_index_1based": 9407,
+      "score": 0.08679178357124329,
+      "sequence": "24",
+      "frame_token": "000423",
+      "image_path": "/home/wxm/data/HAUD1/train/24/000423_cam0.png"
+    },
+    {
+      "rank": 96,
+      "global_index_0based": 778,
+      "global_index_1based": 779,
+      "score": 0.08661765605211258,
+      "sequence": "21",
+      "frame_token": "000778",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000778_cam0.png"
+    },
+    {
+      "rank": 97,
+      "global_index_0based": 9403,
+      "global_index_1based": 9404,
+      "score": 0.0866076648235321,
+      "sequence": "24",
+      "frame_token": "000420",
+      "image_path": "/home/wxm/data/HAUD1/train/24/000420_cam0.png"
+    },
+    {
+      "rank": 98,
+      "global_index_0based": 9405,
+      "global_index_1based": 9406,
+      "score": 0.08655326068401337,
+      "sequence": "24",
+      "frame_token": "000422",
+      "image_path": "/home/wxm/data/HAUD1/train/24/000422_cam0.png"
+    },
+    {
+      "rank": 99,
+      "global_index_0based": 2863,
+      "global_index_1based": 2864,
+      "score": 0.0859757661819458,
+      "sequence": "23",
+      "frame_token": "000321",
+      "image_path": "/home/wxm/data/HAUD1/train/23/000321_cam0.png"
+    },
+    {
+      "rank": 100,
+      "global_index_0based": 4632,
+      "global_index_1based": 4633,
+      "score": 0.08553256094455719,
+      "sequence": "30",
+      "frame_token": "000829",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000829_cam0.png"
+    },
+    {
+      "rank": 101,
+      "global_index_0based": 816,
+      "global_index_1based": 817,
+      "score": 0.08548617362976074,
+      "sequence": "21",
+      "frame_token": "000816",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000816_cam0.png"
+    },
+    {
+      "rank": 102,
+      "global_index_0based": 4621,
+      "global_index_1based": 4622,
+      "score": 0.08500507473945618,
+      "sequence": "30",
+      "frame_token": "000818",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000818_cam0.png"
+    },
+    {
+      "rank": 103,
+      "global_index_0based": 2866,
+      "global_index_1based": 2867,
+      "score": 0.08433271944522858,
+      "sequence": "23",
+      "frame_token": "000324",
+      "image_path": "/home/wxm/data/HAUD1/train/23/000324_cam0.png"
+    },
+    {
+      "rank": 104,
+      "global_index_0based": 525,
+      "global_index_1based": 526,
+      "score": 0.08428836613893509,
+      "sequence": "21",
+      "frame_token": "000525",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000525_cam0.png"
+    },
+    {
+      "rank": 105,
+      "global_index_0based": 520,
+      "global_index_1based": 521,
+      "score": 0.08390109986066818,
+      "sequence": "21",
+      "frame_token": "000520",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000520_cam0.png"
+    },
+    {
+      "rank": 106,
+      "global_index_0based": 2860,
+      "global_index_1based": 2861,
+      "score": 0.08372598886489868,
+      "sequence": "23",
+      "frame_token": "000318",
+      "image_path": "/home/wxm/data/HAUD1/train/23/000318_cam0.png"
+    },
+    {
+      "rank": 107,
+      "global_index_0based": 2871,
+      "global_index_1based": 2872,
+      "score": 0.0834142416715622,
+      "sequence": "23",
+      "frame_token": "000329",
+      "image_path": "/home/wxm/data/HAUD1/train/23/000329_cam0.png"
+    },
+    {
+      "rank": 108,
+      "global_index_0based": 518,
+      "global_index_1based": 519,
+      "score": 0.08334068953990936,
+      "sequence": "21",
+      "frame_token": "000518",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000518_cam0.png"
+    },
+    {
+      "rank": 109,
+      "global_index_0based": 2872,
+      "global_index_1based": 2873,
+      "score": 0.08249405026435852,
+      "sequence": "23",
+      "frame_token": "000330",
+      "image_path": "/home/wxm/data/HAUD1/train/23/000330_cam0.png"
+    },
+    {
+      "rank": 110,
+      "global_index_0based": 2867,
+      "global_index_1based": 2868,
+      "score": 0.08199382573366165,
+      "sequence": "23",
+      "frame_token": "000325",
+      "image_path": "/home/wxm/data/HAUD1/train/23/000325_cam0.png"
+    },
+    {
+      "rank": 111,
+      "global_index_0based": 792,
+      "global_index_1based": 793,
+      "score": 0.08172371983528137,
+      "sequence": "21",
+      "frame_token": "000792",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000792_cam0.png"
+    },
+    {
+      "rank": 112,
+      "global_index_0based": 519,
+      "global_index_1based": 520,
+      "score": 0.08150087296962738,
+      "sequence": "21",
+      "frame_token": "000519",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000519_cam0.png"
+    },
+    {
+      "rank": 113,
+      "global_index_0based": 795,
+      "global_index_1based": 796,
+      "score": 0.08132815361022949,
+      "sequence": "21",
+      "frame_token": "000795",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000795_cam0.png"
+    },
+    {
+      "rank": 114,
+      "global_index_0based": 9387,
+      "global_index_1based": 9388,
+      "score": 0.08129578828811646,
+      "sequence": "24",
+      "frame_token": "000404",
+      "image_path": "/home/wxm/data/HAUD1/train/24/000404_cam0.png"
+    },
+    {
+      "rank": 115,
+      "global_index_0based": 794,
+      "global_index_1based": 795,
+      "score": 0.08112285286188126,
+      "sequence": "21",
+      "frame_token": "000794",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000794_cam0.png"
+    },
+    {
+      "rank": 116,
+      "global_index_0based": 2221,
+      "global_index_1based": 2222,
+      "score": 0.08104407787322998,
+      "sequence": "31",
+      "frame_token": "000980",
+      "image_path": "/home/wxm/data/HAUD1/train/31/000980_cam0.png"
+    },
+    {
+      "rank": 117,
+      "global_index_0based": 2874,
+      "global_index_1based": 2875,
+      "score": 0.08089236915111542,
+      "sequence": "23",
+      "frame_token": "000332",
+      "image_path": "/home/wxm/data/HAUD1/train/23/000332_cam0.png"
+    }
+  ],
+  "masked_topk": [
+    {
+      "rank": 1,
+      "global_index_0based": 6771,
+      "global_index_1based": 6772,
+      "score": 0.20510759949684143,
+      "sequence": "22",
+      "frame_token": "000421",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000421_cam0.png"
+    },
+    {
+      "rank": 2,
+      "global_index_0based": 6770,
+      "global_index_1based": 6771,
+      "score": 0.19364239275455475,
+      "sequence": "22",
+      "frame_token": "000420",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000420_cam0.png"
+    },
+    {
+      "rank": 3,
+      "global_index_0based": 6776,
+      "global_index_1based": 6777,
+      "score": 0.1911996304988861,
+      "sequence": "22",
+      "frame_token": "000426",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000426_cam0.png"
+    },
+    {
+      "rank": 4,
+      "global_index_0based": 6777,
+      "global_index_1based": 6778,
+      "score": 0.18821443617343903,
+      "sequence": "22",
+      "frame_token": "000427",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000427_cam0.png"
+    },
+    {
+      "rank": 5,
+      "global_index_0based": 6772,
+      "global_index_1based": 6773,
+      "score": 0.18598610162734985,
+      "sequence": "22",
+      "frame_token": "000422",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000422_cam0.png"
+    },
+    {
+      "rank": 6,
+      "global_index_0based": 6774,
+      "global_index_1based": 6775,
+      "score": 0.1848519742488861,
+      "sequence": "22",
+      "frame_token": "000424",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000424_cam0.png"
+    },
+    {
+      "rank": 7,
+      "global_index_0based": 6773,
+      "global_index_1based": 6774,
+      "score": 0.17974479496479034,
+      "sequence": "22",
+      "frame_token": "000423",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000423_cam0.png"
+    },
+    {
+      "rank": 8,
+      "global_index_0based": 6775,
+      "global_index_1based": 6776,
+      "score": 0.17723526060581207,
+      "sequence": "22",
+      "frame_token": "000425",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000425_cam0.png"
+    },
+    {
+      "rank": 9,
+      "global_index_0based": 6779,
+      "global_index_1based": 6780,
+      "score": 0.16862021386623383,
+      "sequence": "22",
+      "frame_token": "000429",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000429_cam0.png"
+    },
+    {
+      "rank": 10,
+      "global_index_0based": 6769,
+      "global_index_1based": 6770,
+      "score": 0.16747018694877625,
+      "sequence": "22",
+      "frame_token": "000419",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000419_cam0.png"
+    },
+    {
+      "rank": 11,
+      "global_index_0based": 6778,
+      "global_index_1based": 6779,
+      "score": 0.16716372966766357,
+      "sequence": "22",
+      "frame_token": "000428",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000428_cam0.png"
+    },
+    {
+      "rank": 12,
+      "global_index_0based": 6780,
+      "global_index_1based": 6781,
+      "score": 0.16340577602386475,
+      "sequence": "22",
+      "frame_token": "000430",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000430_cam0.png"
+    },
+    {
+      "rank": 13,
+      "global_index_0based": 6781,
+      "global_index_1based": 6782,
+      "score": 0.16050876677036285,
+      "sequence": "22",
+      "frame_token": "000431",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000431_cam0.png"
+    },
+    {
+      "rank": 14,
+      "global_index_0based": 6782,
+      "global_index_1based": 6783,
+      "score": 0.15114006400108337,
+      "sequence": "22",
+      "frame_token": "000432",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000432_cam0.png"
+    },
+    {
+      "rank": 15,
+      "global_index_0based": 6783,
+      "global_index_1based": 6784,
+      "score": 0.14581045508384705,
+      "sequence": "22",
+      "frame_token": "000433",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000433_cam0.png"
+    },
+    {
+      "rank": 16,
+      "global_index_0based": 6767,
+      "global_index_1based": 6768,
+      "score": 0.1394166648387909,
+      "sequence": "22",
+      "frame_token": "000417",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000417_cam0.png"
+    },
+    {
+      "rank": 17,
+      "global_index_0based": 787,
+      "global_index_1based": 788,
+      "score": 0.1341448873281479,
+      "sequence": "21",
+      "frame_token": "000787",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000787_cam0.png"
+    },
+    {
+      "rank": 18,
+      "global_index_0based": 786,
+      "global_index_1based": 787,
+      "score": 0.12529802322387695,
+      "sequence": "21",
+      "frame_token": "000786",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000786_cam0.png"
+    },
+    {
+      "rank": 19,
+      "global_index_0based": 785,
+      "global_index_1based": 786,
+      "score": 0.12447822839021683,
+      "sequence": "21",
+      "frame_token": "000785",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000785_cam0.png"
+    },
+    {
+      "rank": 20,
+      "global_index_0based": 788,
+      "global_index_1based": 789,
+      "score": 0.12069173157215118,
+      "sequence": "21",
+      "frame_token": "000788",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000788_cam0.png"
+    },
+    {
+      "rank": 21,
+      "global_index_0based": 791,
+      "global_index_1based": 792,
+      "score": 0.12008403986692429,
+      "sequence": "21",
+      "frame_token": "000791",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000791_cam0.png"
+    },
+    {
+      "rank": 22,
+      "global_index_0based": 789,
+      "global_index_1based": 790,
+      "score": 0.11936227977275848,
+      "sequence": "21",
+      "frame_token": "000789",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000789_cam0.png"
+    },
+    {
+      "rank": 23,
+      "global_index_0based": 784,
+      "global_index_1based": 785,
+      "score": 0.11814578622579575,
+      "sequence": "21",
+      "frame_token": "000784",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000784_cam0.png"
+    },
+    {
+      "rank": 24,
+      "global_index_0based": 6784,
+      "global_index_1based": 6785,
+      "score": 0.11769219487905502,
+      "sequence": "22",
+      "frame_token": "000434",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000434_cam0.png"
+    },
+    {
+      "rank": 25,
+      "global_index_0based": 782,
+      "global_index_1based": 783,
+      "score": 0.11562076210975647,
+      "sequence": "21",
+      "frame_token": "000782",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000782_cam0.png"
+    },
+    {
+      "rank": 26,
+      "global_index_0based": 2214,
+      "global_index_1based": 2215,
+      "score": 0.11520108580589294,
+      "sequence": "31",
+      "frame_token": "000973",
+      "image_path": "/home/wxm/data/HAUD1/train/31/000973_cam0.png"
+    },
+    {
+      "rank": 27,
+      "global_index_0based": 781,
+      "global_index_1based": 782,
+      "score": 0.11429932713508606,
+      "sequence": "21",
+      "frame_token": "000781",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000781_cam0.png"
+    },
+    {
+      "rank": 28,
+      "global_index_0based": 2217,
+      "global_index_1based": 2218,
+      "score": 0.11394073814153671,
+      "sequence": "31",
+      "frame_token": "000976",
+      "image_path": "/home/wxm/data/HAUD1/train/31/000976_cam0.png"
+    },
+    {
+      "rank": 29,
+      "global_index_0based": 6768,
+      "global_index_1based": 6769,
+      "score": 0.11379171907901764,
+      "sequence": "22",
+      "frame_token": "000418",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000418_cam0.png"
+    },
+    {
+      "rank": 30,
+      "global_index_0based": 522,
+      "global_index_1based": 523,
+      "score": 0.11125893890857697,
+      "sequence": "21",
+      "frame_token": "000522",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000522_cam0.png"
+    },
+    {
+      "rank": 31,
+      "global_index_0based": 6766,
+      "global_index_1based": 6767,
+      "score": 0.10945476591587067,
+      "sequence": "22",
+      "frame_token": "000416",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000416_cam0.png"
+    },
+    {
+      "rank": 32,
+      "global_index_0based": 523,
+      "global_index_1based": 524,
+      "score": 0.10912512987852097,
+      "sequence": "21",
+      "frame_token": "000523",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000523_cam0.png"
+    },
+    {
+      "rank": 33,
+      "global_index_0based": 2216,
+      "global_index_1based": 2217,
+      "score": 0.10892023146152496,
+      "sequence": "31",
+      "frame_token": "000975",
+      "image_path": "/home/wxm/data/HAUD1/train/31/000975_cam0.png"
+    },
+    {
+      "rank": 34,
+      "global_index_0based": 2215,
+      "global_index_1based": 2216,
+      "score": 0.10612192749977112,
+      "sequence": "31",
+      "frame_token": "000974",
+      "image_path": "/home/wxm/data/HAUD1/train/31/000974_cam0.png"
+    },
+    {
+      "rank": 35,
+      "global_index_0based": 524,
+      "global_index_1based": 525,
+      "score": 0.10581411421298981,
+      "sequence": "21",
+      "frame_token": "000524",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000524_cam0.png"
+    },
+    {
+      "rank": 36,
+      "global_index_0based": 517,
+      "global_index_1based": 518,
+      "score": 0.10567931085824966,
+      "sequence": "21",
+      "frame_token": "000517",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000517_cam0.png"
+    },
+    {
+      "rank": 37,
+      "global_index_0based": 2219,
+      "global_index_1based": 2220,
+      "score": 0.10490469634532928,
+      "sequence": "31",
+      "frame_token": "000978",
+      "image_path": "/home/wxm/data/HAUD1/train/31/000978_cam0.png"
+    },
+    {
+      "rank": 38,
+      "global_index_0based": 4628,
+      "global_index_1based": 4629,
+      "score": 0.1034974753856659,
+      "sequence": "30",
+      "frame_token": "000825",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000825_cam0.png"
+    },
+    {
+      "rank": 39,
+      "global_index_0based": 4623,
+      "global_index_1based": 4624,
+      "score": 0.10331988334655762,
+      "sequence": "30",
+      "frame_token": "000820",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000820_cam0.png"
+    },
+    {
+      "rank": 40,
+      "global_index_0based": 4627,
+      "global_index_1based": 4628,
+      "score": 0.10185593366622925,
+      "sequence": "30",
+      "frame_token": "000824",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000824_cam0.png"
+    },
+    {
+      "rank": 41,
+      "global_index_0based": 4624,
+      "global_index_1based": 4625,
+      "score": 0.1018173024058342,
+      "sequence": "30",
+      "frame_token": "000821",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000821_cam0.png"
+    },
+    {
+      "rank": 42,
+      "global_index_0based": 4625,
+      "global_index_1based": 4626,
+      "score": 0.1013006940484047,
+      "sequence": "30",
+      "frame_token": "000822",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000822_cam0.png"
+    },
+    {
+      "rank": 43,
+      "global_index_0based": 783,
+      "global_index_1based": 784,
+      "score": 0.10110525041818619,
+      "sequence": "21",
+      "frame_token": "000783",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000783_cam0.png"
+    },
+    {
+      "rank": 44,
+      "global_index_0based": 521,
+      "global_index_1based": 522,
+      "score": 0.10084545612335205,
+      "sequence": "21",
+      "frame_token": "000521",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000521_cam0.png"
+    },
+    {
+      "rank": 45,
+      "global_index_0based": 4622,
+      "global_index_1based": 4623,
+      "score": 0.09988635778427124,
+      "sequence": "30",
+      "frame_token": "000819",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000819_cam0.png"
+    },
+    {
+      "rank": 46,
+      "global_index_0based": 4626,
+      "global_index_1based": 4627,
+      "score": 0.09961618483066559,
+      "sequence": "30",
+      "frame_token": "000823",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000823_cam0.png"
+    },
+    {
+      "rank": 47,
+      "global_index_0based": 2213,
+      "global_index_1based": 2214,
+      "score": 0.0976577177643776,
+      "sequence": "31",
+      "frame_token": "000972",
+      "image_path": "/home/wxm/data/HAUD1/train/31/000972_cam0.png"
+    },
+    {
+      "rank": 48,
+      "global_index_0based": 790,
+      "global_index_1based": 791,
+      "score": 0.09699733555316925,
+      "sequence": "21",
+      "frame_token": "000790",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000790_cam0.png"
+    },
+    {
+      "rank": 49,
+      "global_index_0based": 7880,
+      "global_index_1based": 7881,
+      "score": 0.09574057161808014,
+      "sequence": "29",
+      "frame_token": "000398",
+      "image_path": "/home/wxm/data/HAUD1/train/29/000398_cam0.png"
+    },
+    {
+      "rank": 50,
+      "global_index_0based": 2218,
+      "global_index_1based": 2219,
+      "score": 0.09541401267051697,
+      "sequence": "31",
+      "frame_token": "000977",
+      "image_path": "/home/wxm/data/HAUD1/train/31/000977_cam0.png"
+    },
+    {
+      "rank": 51,
+      "global_index_0based": 780,
+      "global_index_1based": 781,
+      "score": 0.09520310163497925,
+      "sequence": "21",
+      "frame_token": "000780",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000780_cam0.png"
+    },
+    {
+      "rank": 52,
+      "global_index_0based": 507,
+      "global_index_1based": 508,
+      "score": 0.09426611661911011,
+      "sequence": "21",
+      "frame_token": "000507",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000507_cam0.png"
+    },
+    {
+      "rank": 53,
+      "global_index_0based": 6785,
+      "global_index_1based": 6786,
+      "score": 0.09391984343528748,
+      "sequence": "22",
+      "frame_token": "000435",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000435_cam0.png"
+    },
+    {
+      "rank": 54,
+      "global_index_0based": 514,
+      "global_index_1based": 515,
+      "score": 0.09355555474758148,
+      "sequence": "21",
+      "frame_token": "000514",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000514_cam0.png"
+    },
+    {
+      "rank": 55,
+      "global_index_0based": 515,
+      "global_index_1based": 516,
+      "score": 0.09342222660779953,
+      "sequence": "21",
+      "frame_token": "000515",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000515_cam0.png"
+    },
+    {
+      "rank": 56,
+      "global_index_0based": 511,
+      "global_index_1based": 512,
+      "score": 0.09293629229068756,
+      "sequence": "21",
+      "frame_token": "000511",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000511_cam0.png"
+    },
+    {
+      "rank": 57,
+      "global_index_0based": 516,
+      "global_index_1based": 517,
+      "score": 0.09220181405544281,
+      "sequence": "21",
+      "frame_token": "000516",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000516_cam0.png"
+    },
+    {
+      "rank": 58,
+      "global_index_0based": 2222,
+      "global_index_1based": 2223,
+      "score": 0.09209274500608444,
+      "sequence": "31",
+      "frame_token": "000981",
+      "image_path": "/home/wxm/data/HAUD1/train/31/000981_cam0.png"
+    },
+    {
+      "rank": 59,
+      "global_index_0based": 4633,
+      "global_index_1based": 4634,
+      "score": 0.09111657738685608,
+      "sequence": "30",
+      "frame_token": "000830",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000830_cam0.png"
+    },
+    {
+      "rank": 60,
+      "global_index_0based": 509,
+      "global_index_1based": 510,
+      "score": 0.09067913889884949,
+      "sequence": "21",
+      "frame_token": "000509",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000509_cam0.png"
+    },
+    {
+      "rank": 61,
+      "global_index_0based": 4631,
+      "global_index_1based": 4632,
+      "score": 0.09026698768138885,
+      "sequence": "30",
+      "frame_token": "000828",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000828_cam0.png"
+    },
+    {
+      "rank": 62,
+      "global_index_0based": 779,
+      "global_index_1based": 780,
+      "score": 0.0896454006433487,
+      "sequence": "21",
+      "frame_token": "000779",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000779_cam0.png"
+    },
+    {
+      "rank": 63,
+      "global_index_0based": 4629,
+      "global_index_1based": 4630,
+      "score": 0.08905452489852905,
+      "sequence": "30",
+      "frame_token": "000826",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000826_cam0.png"
+    },
+    {
+      "rank": 64,
+      "global_index_0based": 7877,
+      "global_index_1based": 7878,
+      "score": 0.08876069635152817,
+      "sequence": "29",
+      "frame_token": "000395",
+      "image_path": "/home/wxm/data/HAUD1/train/29/000395_cam0.png"
+    },
+    {
+      "rank": 65,
+      "global_index_0based": 814,
+      "global_index_1based": 815,
+      "score": 0.08763524889945984,
+      "sequence": "21",
+      "frame_token": "000814",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000814_cam0.png"
+    },
+    {
+      "rank": 66,
+      "global_index_0based": 793,
+      "global_index_1based": 794,
+      "score": 0.08723518997430801,
+      "sequence": "21",
+      "frame_token": "000793",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000793_cam0.png"
+    },
+    {
+      "rank": 67,
+      "global_index_0based": 2220,
+      "global_index_1based": 2221,
+      "score": 0.08714739978313446,
+      "sequence": "31",
+      "frame_token": "000979",
+      "image_path": "/home/wxm/data/HAUD1/train/31/000979_cam0.png"
+    },
+    {
+      "rank": 68,
+      "global_index_0based": 9406,
+      "global_index_1based": 9407,
+      "score": 0.08679178357124329,
+      "sequence": "24",
+      "frame_token": "000423",
+      "image_path": "/home/wxm/data/HAUD1/train/24/000423_cam0.png"
+    },
+    {
+      "rank": 69,
+      "global_index_0based": 778,
+      "global_index_1based": 779,
+      "score": 0.08661765605211258,
+      "sequence": "21",
+      "frame_token": "000778",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000778_cam0.png"
+    },
+    {
+      "rank": 70,
+      "global_index_0based": 9403,
+      "global_index_1based": 9404,
+      "score": 0.0866076648235321,
+      "sequence": "24",
+      "frame_token": "000420",
+      "image_path": "/home/wxm/data/HAUD1/train/24/000420_cam0.png"
+    },
+    {
+      "rank": 71,
+      "global_index_0based": 9405,
+      "global_index_1based": 9406,
+      "score": 0.08655326068401337,
+      "sequence": "24",
+      "frame_token": "000422",
+      "image_path": "/home/wxm/data/HAUD1/train/24/000422_cam0.png"
+    },
+    {
+      "rank": 72,
+      "global_index_0based": 2863,
+      "global_index_1based": 2864,
+      "score": 0.0859757661819458,
+      "sequence": "23",
+      "frame_token": "000321",
+      "image_path": "/home/wxm/data/HAUD1/train/23/000321_cam0.png"
+    },
+    {
+      "rank": 73,
+      "global_index_0based": 4632,
+      "global_index_1based": 4633,
+      "score": 0.08553256094455719,
+      "sequence": "30",
+      "frame_token": "000829",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000829_cam0.png"
+    },
+    {
+      "rank": 74,
+      "global_index_0based": 816,
+      "global_index_1based": 817,
+      "score": 0.08548617362976074,
+      "sequence": "21",
+      "frame_token": "000816",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000816_cam0.png"
+    },
+    {
+      "rank": 75,
+      "global_index_0based": 4621,
+      "global_index_1based": 4622,
+      "score": 0.08500507473945618,
+      "sequence": "30",
+      "frame_token": "000818",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000818_cam0.png"
+    },
+    {
+      "rank": 76,
+      "global_index_0based": 2866,
+      "global_index_1based": 2867,
+      "score": 0.08433271944522858,
+      "sequence": "23",
+      "frame_token": "000324",
+      "image_path": "/home/wxm/data/HAUD1/train/23/000324_cam0.png"
+    },
+    {
+      "rank": 77,
+      "global_index_0based": 525,
+      "global_index_1based": 526,
+      "score": 0.08428836613893509,
+      "sequence": "21",
+      "frame_token": "000525",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000525_cam0.png"
+    },
+    {
+      "rank": 78,
+      "global_index_0based": 520,
+      "global_index_1based": 521,
+      "score": 0.08390109986066818,
+      "sequence": "21",
+      "frame_token": "000520",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000520_cam0.png"
+    },
+    {
+      "rank": 79,
+      "global_index_0based": 2860,
+      "global_index_1based": 2861,
+      "score": 0.08372598886489868,
+      "sequence": "23",
+      "frame_token": "000318",
+      "image_path": "/home/wxm/data/HAUD1/train/23/000318_cam0.png"
+    },
+    {
+      "rank": 80,
+      "global_index_0based": 2871,
+      "global_index_1based": 2872,
+      "score": 0.0834142416715622,
+      "sequence": "23",
+      "frame_token": "000329",
+      "image_path": "/home/wxm/data/HAUD1/train/23/000329_cam0.png"
+    },
+    {
+      "rank": 81,
+      "global_index_0based": 518,
+      "global_index_1based": 519,
+      "score": 0.08334068953990936,
+      "sequence": "21",
+      "frame_token": "000518",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000518_cam0.png"
+    },
+    {
+      "rank": 82,
+      "global_index_0based": 2872,
+      "global_index_1based": 2873,
+      "score": 0.08249405026435852,
+      "sequence": "23",
+      "frame_token": "000330",
+      "image_path": "/home/wxm/data/HAUD1/train/23/000330_cam0.png"
+    },
+    {
+      "rank": 83,
+      "global_index_0based": 2867,
+      "global_index_1based": 2868,
+      "score": 0.08199382573366165,
+      "sequence": "23",
+      "frame_token": "000325",
+      "image_path": "/home/wxm/data/HAUD1/train/23/000325_cam0.png"
+    },
+    {
+      "rank": 84,
+      "global_index_0based": 792,
+      "global_index_1based": 793,
+      "score": 0.08172371983528137,
+      "sequence": "21",
+      "frame_token": "000792",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000792_cam0.png"
+    },
+    {
+      "rank": 85,
+      "global_index_0based": 519,
+      "global_index_1based": 520,
+      "score": 0.08150087296962738,
+      "sequence": "21",
+      "frame_token": "000519",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000519_cam0.png"
+    },
+    {
+      "rank": 86,
+      "global_index_0based": 795,
+      "global_index_1based": 796,
+      "score": 0.08132815361022949,
+      "sequence": "21",
+      "frame_token": "000795",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000795_cam0.png"
+    },
+    {
+      "rank": 87,
+      "global_index_0based": 9387,
+      "global_index_1based": 9388,
+      "score": 0.08129578828811646,
+      "sequence": "24",
+      "frame_token": "000404",
+      "image_path": "/home/wxm/data/HAUD1/train/24/000404_cam0.png"
+    },
+    {
+      "rank": 88,
+      "global_index_0based": 794,
+      "global_index_1based": 795,
+      "score": 0.08112285286188126,
+      "sequence": "21",
+      "frame_token": "000794",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000794_cam0.png"
+    },
+    {
+      "rank": 89,
+      "global_index_0based": 2221,
+      "global_index_1based": 2222,
+      "score": 0.08104407787322998,
+      "sequence": "31",
+      "frame_token": "000980",
+      "image_path": "/home/wxm/data/HAUD1/train/31/000980_cam0.png"
+    },
+    {
+      "rank": 90,
+      "global_index_0based": 2874,
+      "global_index_1based": 2875,
+      "score": 0.08089236915111542,
+      "sequence": "23",
+      "frame_token": "000332",
+      "image_path": "/home/wxm/data/HAUD1/train/23/000332_cam0.png"
+    },
+    {
+      "rank": 91,
+      "global_index_0based": 9386,
+      "global_index_1based": 9387,
+      "score": 0.0808415487408638,
+      "sequence": "24",
+      "frame_token": "000403",
+      "image_path": "/home/wxm/data/HAUD1/train/24/000403_cam0.png"
+    },
+    {
+      "rank": 92,
+      "global_index_0based": 9401,
+      "global_index_1based": 9402,
+      "score": 0.08075076341629028,
+      "sequence": "24",
+      "frame_token": "000418",
+      "image_path": "/home/wxm/data/HAUD1/train/24/000418_cam0.png"
+    },
+    {
+      "rank": 93,
+      "global_index_0based": 9399,
+      "global_index_1based": 9400,
+      "score": 0.08051145821809769,
+      "sequence": "24",
+      "frame_token": "000416",
+      "image_path": "/home/wxm/data/HAUD1/train/24/000416_cam0.png"
+    },
+    {
+      "rank": 94,
+      "global_index_0based": 817,
+      "global_index_1based": 818,
+      "score": 0.0801108181476593,
+      "sequence": "21",
+      "frame_token": "000817",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000817_cam0.png"
+    },
+    {
+      "rank": 95,
+      "global_index_0based": 6786,
+      "global_index_1based": 6787,
+      "score": 0.07998135685920715,
+      "sequence": "22",
+      "frame_token": "000436",
+      "image_path": "/home/wxm/data/HAUD1/train/22/000436_cam0.png"
+    },
+    {
+      "rank": 96,
+      "global_index_0based": 9402,
+      "global_index_1based": 9403,
+      "score": 0.07992511242628098,
+      "sequence": "24",
+      "frame_token": "000419",
+      "image_path": "/home/wxm/data/HAUD1/train/24/000419_cam0.png"
+    },
+    {
+      "rank": 97,
+      "global_index_0based": 513,
+      "global_index_1based": 514,
+      "score": 0.07976554334163666,
+      "sequence": "21",
+      "frame_token": "000513",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000513_cam0.png"
+    },
+    {
+      "rank": 98,
+      "global_index_0based": 4634,
+      "global_index_1based": 4635,
+      "score": 0.0795786902308464,
+      "sequence": "30",
+      "frame_token": "000831",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000831_cam0.png"
+    },
+    {
+      "rank": 99,
+      "global_index_0based": 510,
+      "global_index_1based": 511,
+      "score": 0.07949625700712204,
+      "sequence": "21",
+      "frame_token": "000510",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000510_cam0.png"
+    },
+    {
+      "rank": 100,
+      "global_index_0based": 2873,
+      "global_index_1based": 2874,
+      "score": 0.0794890969991684,
+      "sequence": "23",
+      "frame_token": "000331",
+      "image_path": "/home/wxm/data/HAUD1/train/23/000331_cam0.png"
+    },
+    {
+      "rank": 101,
+      "global_index_0based": 4630,
+      "global_index_1based": 4631,
+      "score": 0.07938700914382935,
+      "sequence": "30",
+      "frame_token": "000827",
+      "image_path": "/home/wxm/data/HAUD1/train/30/000827_cam0.png"
+    },
+    {
+      "rank": 102,
+      "global_index_0based": 2859,
+      "global_index_1based": 2860,
+      "score": 0.07927633821964264,
+      "sequence": "23",
+      "frame_token": "000317",
+      "image_path": "/home/wxm/data/HAUD1/train/23/000317_cam0.png"
+    },
+    {
+      "rank": 103,
+      "global_index_0based": 801,
+      "global_index_1based": 802,
+      "score": 0.07872636616230011,
+      "sequence": "21",
+      "frame_token": "000801",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000801_cam0.png"
+    },
+    {
+      "rank": 104,
+      "global_index_0based": 796,
+      "global_index_1based": 797,
+      "score": 0.07866211980581284,
+      "sequence": "21",
+      "frame_token": "000796",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000796_cam0.png"
+    },
+    {
+      "rank": 105,
+      "global_index_0based": 7878,
+      "global_index_1based": 7879,
+      "score": 0.07785837352275848,
+      "sequence": "29",
+      "frame_token": "000396",
+      "image_path": "/home/wxm/data/HAUD1/train/29/000396_cam0.png"
+    },
+    {
+      "rank": 106,
+      "global_index_0based": 9385,
+      "global_index_1based": 9386,
+      "score": 0.07784240692853928,
+      "sequence": "24",
+      "frame_token": "000402",
+      "image_path": "/home/wxm/data/HAUD1/train/24/000402_cam0.png"
+    },
+    {
+      "rank": 107,
+      "global_index_0based": 2209,
+      "global_index_1based": 2210,
+      "score": 0.07773463428020477,
+      "sequence": "31",
+      "frame_token": "000968",
+      "image_path": "/home/wxm/data/HAUD1/train/31/000968_cam0.png"
+    },
+    {
+      "rank": 108,
+      "global_index_0based": 9393,
+      "global_index_1based": 9394,
+      "score": 0.07765182852745056,
+      "sequence": "24",
+      "frame_token": "000410",
+      "image_path": "/home/wxm/data/HAUD1/train/24/000410_cam0.png"
+    },
+    {
+      "rank": 109,
+      "global_index_0based": 815,
+      "global_index_1based": 816,
+      "score": 0.07760326564311981,
+      "sequence": "21",
+      "frame_token": "000815",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000815_cam0.png"
+    },
+    {
+      "rank": 110,
+      "global_index_0based": 9397,
+      "global_index_1based": 9398,
+      "score": 0.07758747041225433,
+      "sequence": "24",
+      "frame_token": "000414",
+      "image_path": "/home/wxm/data/HAUD1/train/24/000414_cam0.png"
+    },
+    {
+      "rank": 111,
+      "global_index_0based": 9404,
+      "global_index_1based": 9405,
+      "score": 0.07753771543502808,
+      "sequence": "24",
+      "frame_token": "000421",
+      "image_path": "/home/wxm/data/HAUD1/train/24/000421_cam0.png"
+    },
+    {
+      "rank": 112,
+      "global_index_0based": 813,
+      "global_index_1based": 814,
+      "score": 0.07688014209270477,
+      "sequence": "21",
+      "frame_token": "000813",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000813_cam0.png"
+    },
+    {
+      "rank": 113,
+      "global_index_0based": 2189,
+      "global_index_1based": 2190,
+      "score": 0.07642099261283875,
+      "sequence": "31",
+      "frame_token": "000948",
+      "image_path": "/home/wxm/data/HAUD1/train/31/000948_cam0.png"
+    },
+    {
+      "rank": 114,
+      "global_index_0based": 8410,
+      "global_index_1based": 8411,
+      "score": 0.07561220228672028,
+      "sequence": "29",
+      "frame_token": "000928",
+      "image_path": "/home/wxm/data/HAUD1/train/29/000928_cam0.png"
+    },
+    {
+      "rank": 115,
+      "global_index_0based": 526,
+      "global_index_1based": 527,
+      "score": 0.07525388151407242,
+      "sequence": "21",
+      "frame_token": "000526",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000526_cam0.png"
+    },
+    {
+      "rank": 116,
+      "global_index_0based": 800,
+      "global_index_1based": 801,
+      "score": 0.0750134214758873,
+      "sequence": "21",
+      "frame_token": "000800",
+      "image_path": "/home/wxm/data/HAUD1/train/21/000800_cam0.png"
+    },
+    {
+      "rank": 117,
+      "global_index_0based": 7872,
+      "global_index_1based": 7873,
+      "score": 0.07464642822742462,
+      "sequence": "29",
+      "frame_token": "000390",
+      "image_path": "/home/wxm/data/HAUD1/train/29/000390_cam0.png"
+    }
+  ]
+}

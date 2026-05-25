@@ -13,7 +13,7 @@ main:
   device: cuda
   dataset: HAUD1
   kp_method: liftfeat
-  recompute_desc: false
+  recompute_desc: true #false
   recompute_vlad_sim: true
 data:
   HAUD:

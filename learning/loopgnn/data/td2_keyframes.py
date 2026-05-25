@@ -133,6 +133,15 @@ class TD2Keyframes(Dataset):
         """
         Gather all the data from the given folder.
         """
+        def _ordered_by_sequence(files: List[str]) -> List[str]:
+            ordered: List[str] = []
+            for scene in self.sequences:
+                scene_str = str(scene)
+                scene_files = [f for f in files if os.path.basename(os.path.dirname(f)) == scene_str]
+                scene_files.sort()
+                ordered.extend(scene_files)
+            return ordered
+
         base_folder = self.folder
         split_subdir = os.path.join(self.folder, self.split)
         if os.path.isdir(split_subdir):
@@ -173,11 +182,12 @@ class TD2Keyframes(Dataset):
             print("Sample abs_gt_pose_files:", self.abs_gt_pose_files[:3])
         assert len(self.left_image_files) == len(self.gt_pose_files) == len(self.abs_gt_pose_files) and len(self.left_image_files) > 0, f"Number of files is either zero or uneven"
 
-        # sort the data list
-        self.left_image_files.sort()
-        self.pred_pose_files.sort() if self.load_pred_poses else None
-        self.gt_pose_files.sort()
-        self.abs_gt_pose_files.sort()
+        # Keep file order consistent with self.sequences to match the order used
+        # later when concatenating per-scene descriptor caches and global VLADs.
+        self.left_image_files = _ordered_by_sequence(self.left_image_files)
+        self.pred_pose_files = _ordered_by_sequence(self.pred_pose_files) if self.load_pred_poses else None
+        self.gt_pose_files = _ordered_by_sequence(self.gt_pose_files)
+        self.abs_gt_pose_files = _ordered_by_sequence(self.abs_gt_pose_files)
 
         # 统计：各序列原始帧数（抽稀前）
         try:

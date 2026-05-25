@@ -1,0 +1,62 @@
+Cosine similarity debug report
+================================
+Dataset: HAUD1
+Split: train
+KP method: liftfeat
+Selected sequences: ['21', '31', '23', '30', '25', '22', '29', '24', '32']
+Number of keyframes after filtering: 11733
+Descriptor shape: (11733, 32768)
+Descriptor dim D: 32768
+Configured VLAD clusters: 512
+Configured local descriptor dim: 64
+Expected VLAD dim clusters*desc_dim: 32768
+
+Input indices:
+  idx_a_input = 1712
+  idx_b_input = 11283
+  index_base  = 1
+Converted Python 0-based indices:
+  idx_a = 1711
+  idx_b = 11282
+
+Formula used by retrieval:
+  desc_norm = F.normalize(global_desc, dim=1)
+  cosine(A,B) = desc_norm[idx_a] dot desc_norm[idx_b]
+
+Raw formula check:
+  raw_dot = A dot B = 0.045875430107
+  ||A||   = 1.000000000000
+  ||B||   = 0.999999582767
+  raw_dot / (||A|| * ||B||) = 0.045875449248
+
+Normalized-dot result:
+  cosine = 0.045875448734
+  sum_d(A_norm[d] * B_norm[d]) = 0.045875452459
+  absolute numerical difference = 3.725290298462e-09
+
+Ranking context:
+  retrieval_ratio = 0.01
+  topk = 117
+  vicinal_window = 50  (source: viz_pair.vicinal_window)
+  A -> B raw rank    = 110
+  A -> B masked rank = 31  masked_out=False
+  B -> A raw rank    = 227
+  B -> A masked rank = 175  masked_out=False
+
+Pose / GT relation:
+  sequence A = 31, frame A = 000470, path A = /home/wxm/data/HAUD1/train/31/000470_cam0.png
+  sequence B = 32, frame B = 000999, path B = /home/wxm/data/HAUD1/train/32/000999_cam0.png
+  translation distance = 1.803121810458 m
+  rotation angle       = 23.584676365350 deg
+  GT threshold         = dist < 0.2 m and angle < 18.0 deg
+  is_gt_loop_by_threshold = False
+  same-sequence vicinal by idx window = False
+
+Generated files:
+  pair_overview.jpg
+  score_hist_query_A.png / score_hist_query_B.png
+  top_dimension_contributions.png
+  descriptor_a_norm_heatmap.png / descriptor_b_norm_heatmap.png / dimension_contribution_heatmap.png / cluster_contribution_bar.png (if VLAD reshape succeeds)
+  topn_A_raw.jpg / topn_A_masked.jpg / topn_B_raw.jpg / topn_B_masked.jpg
+  dimension_contributions_sorted.csv
+  pair_debug_meta.json
